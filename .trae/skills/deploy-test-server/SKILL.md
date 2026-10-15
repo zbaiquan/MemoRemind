@@ -1,0 +1,49 @@
+---
+name: deploy-test-server
+description: Deploy latest MemoRemind code to the LAN test server via SSH git sync and docker rebuild. Use when the user says 部署, 发布, 上线到测试服务器, 更新服务器, deploy to test server, or asks to rebuild containers on the LAN server. Do not use for production deploys or other projects.
+---
+
+# 部署到测试服务器（局域网）
+
+把 gitee main 最新代码同步到测试服务器并重建重启 Docker 容器。
+
+> 安全约定：服务器 IP、SSH 细节、服务器路径**不写入本文件**（见根目录 AGENTS.md）。
+> 部署目标通过 `scripts/deploy.local.json`（已被 .gitignore 忽略）或环境变量提供。
+
+## 执行顺序
+
+1. **先确认代码已提交并推送**: 检查 `git status` 与 `git log gitee/main..HEAD`。
+   有未推送的改动时, 先 commit 并 `git push gitee main`(项目规则: 原则上每次更新都要提交推送)。
+   未提交/未推送就直接部署会导致服务器与本地不一致, 必须提醒用户。
+2. **确认部署目标配置存在**: `scripts/deploy.local.json`（与 deploy.py 同目录，不入库），内容如：
+
+   ```json
+   {"host": "<服务器IP>", "repo_dir": "/code/MemoRemind"}
+   ```
+
+   或用环境变量 `MEMOREMIND_DEPLOY_HOST` / `MEMOREMIND_DEPLOY_REPO_DIR` 替代。缺配置时脚本会报错提示。
+3. **运行部署脚本**(用项目 venv 的 python, 依赖 paramiko):
+
+   ```powershell
+   & .venv\Scripts\python.exe .trae\skills\deploy-test-server\scripts\deploy.py
+   ```
+
+   脚本自动完成: SSH 密钥登录 -> `git fetch + reset --hard origin/main`(服务器是对齐 gitee 的只读副本) ->
+   `docker compose up -d --build`(代码打包进镜像, 必须 rebuild) -> 容器状态 -> HTTP 健康检查。
+   退出码 0 即成功。
+4. **汇报结果**: 部署的 commit 号、容器状态、健康检查结果。失败时把脚本输出中的失败命令原样带给用户。
+
+## 环境事实(不要重新探测)
+
+- 服务器: Anolis OS 8.10, Docker 26.1.3, root 登录; 项目路径见 deploy.local.json 的 `repo_dir`
+- 免密: 本机私钥 `%USERPROFILE%\.memoremind\deploy_key`, 公钥已在服务器 authorized_keys(备注 memoremind-deploy)
+- 远程源: 服务器 origin = gitee(国内直连快); GitHub 仅作备份, 服务器不从中拉取
+- 编排: `<repo_dir>/backend-python/docker/docker-compose.yml`, 项目名 memoremind,
+  容器 memoremind-fastapi / memoremind-celery-beat / memoremind-celery-worker
+- 端口映射只写 "8066:8066": 该 Docker 已开 ip6tables 自动双栈, 加 [::] 映射会自冲突报 port is already allocated
+- IPv6 公网地址为运营商动态分配, 健康检查只走 IPv4; 若需 v6 验证先 SSH 查 `ip -6 addr show scope global`
+
+## 何时不要用
+
+- 改了 docker-compose.yml 端口/网络结构或 .env: 脚本会照跑, 但需额外人工核对防火墙(ip6tables ONEPANEL_INPUT 放行)
+- 数据库结构变更: 部署后提醒用户执行对应迁移/初始化 SQL

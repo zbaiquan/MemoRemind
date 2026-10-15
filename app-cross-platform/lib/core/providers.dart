@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/repositories/auth_repository.dart';
+import '../data/repositories/config_repository.dart';
+import '../data/repositories/reminder_repository.dart';
+import '../data/repositories/timeline_repository.dart';
+import 'config/app_config.dart';
+import 'network/api_client.dart';
+import 'storage/app_prefs.dart';
+import 'storage/secure_store.dart';
+
+/// 本地偏好（需在 main() 中以真实实例 override）
+final appPrefsProvider = Provider<AppPrefs>(
+  (ref) => throw UnimplementedError('appPrefsProvider 必须在 main 中 override'),
+);
+
+final secureStoreProvider = Provider<SecureStore>((ref) => SecureStore());
+
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(
+    ref.watch(appPrefsProvider),
+    ref.watch(secureStoreProvider),
+  ),
+);
+
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AuthRepository(ref.watch(apiClientProvider)),
+);
+
+final reminderRepositoryProvider = Provider<ReminderRepository>(
+  (ref) => ReminderRepository(ref.watch(apiClientProvider)),
+);
+
+final timelineRepositoryProvider = Provider<TimelineRepository>(
+  (ref) => TimelineRepository(ref.watch(apiClientProvider)),
+);
+
+final configRepositoryProvider = Provider<ConfigRepository>(
+  (ref) => ConfigRepository(ref.watch(apiClientProvider)),
+);
+
+/// 服务器地址（运行时可变，修改后所有请求即时生效）
+class BaseUrlController extends Notifier<String> {
+  @override
+  String build() => ref.read(appPrefsProvider).baseUrl;
+
+  Future<void> update(String url) async {
+    await ref.read(appPrefsProvider).setBaseUrl(url);
+    state = ref.read(appPrefsProvider).baseUrl;
+  }
+}
+
+final baseUrlProvider =
+    NotifierProvider<BaseUrlController, String>(BaseUrlController.new);
+
+/// 主题模式
+class ThemeModeController extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => ref.read(appPrefsProvider).themeMode;
+
+  Future<void> update(ThemeMode mode) async {
+    await ref.read(appPrefsProvider).setThemeMode(mode);
+    state = mode;
+  }
+}
+
+final themeModeProvider =
+    NotifierProvider<ThemeModeController, ThemeMode>(ThemeModeController.new);
+
+/// 服务器默认地址提示
+final usingDefaultBaseUrlProvider = Provider<bool>(
+  (ref) => ref.watch(appPrefsProvider).usingDefaultBaseUrl,
+);
+
+/// 应用信息
+class AppInfo {
+  static const String version = '1.0.3';
+  static const String name = AppConfig.appName;
+}

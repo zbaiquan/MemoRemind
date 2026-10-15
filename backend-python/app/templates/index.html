@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - AI 提醒系统{% endblock %}
+
+{% block content %}
+<!-- 功能切换 -->
+<div class="card">
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <button class="btn btn-primary" onclick="switchTab('reminder')" id="tab-reminder">
+            ⏰ 创建提醒
+        </button>
+        <button class="btn btn-secondary" onclick="switchTab('timeline')" id="tab-timeline">
+            📝 时间线记事
+        </button>
+    </div>
+
+    <!-- 提醒任务录入 -->
+    <div id="panel-reminder">
+        <div class="card-title"><span class="icon">💬</span> 智能提醒录入</div>
+        <p style="color: #888; margin-bottom: 16px; font-size: 13px;">
+            用自然语言描述你的提醒，AI 会自动提取时间、地点、材料等信息。
+            例如："下个月1号提醒我签注居住证，地点XX，带上身份证，提前3天提醒"
+        </p>
+
+        <div class="form-group">
+            <textarea id="reminder-input" class="form-control" rows="4"
+                      placeholder="请输入提醒内容，例如：&#10;明天下午3点提醒我开会，会议室A，带上笔记本&#10;下个月1号提醒我交电费，提前1天提醒"></textarea>
+        </div>
+
+        <button class="btn btn-primary" onclick="parseReminder()" id="parse-btn">
+            <span>✨ AI 智能解析</span>
+        </button>
+
+        <!-- 解析结果 -->
+        <div id="parse-result" class="parse-result" style="display: none;">
+            <h3>📋 解析结果（可修改，共 <span id="task-count">0</span> 条）</h3>
+            <div id="reminder-tasks"></div>
+            <div style="text-align: right; margin-top: 16px;">
+                <button type="button" class="btn btn-secondary" onclick="resetForm()">重置</button>
+                <button type="button" class="btn btn-primary" onclick="submitReminders()">
+                    ✅ 确认创建全部
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 时间线录入 -->
+    <div id="panel-timeline" style="display: none;">
+        <div class="card-title"><span class="icon">📝</span> 智能时间线记事</div>
+        <p style="color: #888; margin-bottom: 16px; font-size: 13px;">
+            用自然语言记录事件，AI 会自动提取时间、事件、关键指标等信息。
+            例如："凌晨2点孩子体温38.5度，3点喂美林，4点复测38.8度"
+        </p>
+
+        <div class="form-group">
+            <textarea id="timeline-input" class="form-control" rows="4"
+                      placeholder="请输入记录内容，例如：&#10;今天早上8点起床，体重70.5kg&#10;凌晨2点孩子体温38.5度，3点喂美林"></textarea>
+        </div>
+
+        <button class="btn btn-primary" onclick="parseTimeline()" id="parse-timeline-btn">
+            <span>✨ AI 智能解析</span>
+        </button>
+
+        <!-- 解析结果 -->
+        <div id="timeline-result" class="parse-result" style="display: none;">
+            <h3>📋 解析结果（可修改）</h3>
+            <div id="timeline-events"></div>
+            <div style="text-align: right; margin-top: 16px;">
+                <button type="button" class="btn btn-primary" onclick="submitTimeline()">
+                    ✅ 确认保存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // 功能切换
+    function switchTab(tab) {
+        document.getElementById('panel-reminder').style.display = tab === 'reminder' ? 'block' : 'none';
+        document.getElementById('panel-timeline').style.display = tab === 'timeline' ? 'block' : 'none';
+        document.getElementById('tab-reminder').className = tab === 'reminder' ? 'btn btn-primary' : 'btn btn-secondary';
+        document.getElementById('tab-timeline').className = tab === 'timeline' ? 'btn btn-primary' : 'btn btn-secondary';
+    }
+
+    // AI 解析提醒
+    let parsedTasks = [];
+
+    function parseReminder() {
+        const text = document.getElementById('reminder-input').value.trim();
+        if (!text) {
+            showAlert('请输入提醒内容', 'warning');
+            return;
+        }
+
+        const btn = document.getElementById('parse-btn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner" style="display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;vertical-align:middle;margin-right:6px;"></span>解析中...';
+
+        const formData = new FormData();
+        formData.append('text', text);
+
+        fetch('/api/reminders/parse', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.innerHTML = '<span>✨ AI 智能解析</span>';
+
+            if (data.success) {
+                parsedTasks = (data.data && data.data.tasks) || [];
+                renderReminderTasks();
+                document.getElementById('parse-result').style.display = 'block';
+                showAlert(`解析成功，共提取 ${parsedTasks.length} 条提醒`, 'success');
+            } else {
+                showAlert('解析失败: ' + data.error, 'error');
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.innerHTML = '<span>✨ AI 智能解析</span>';
+            showAlert('请求失败: ' + err.message, 'error');
+        });
+    }
+
+    function renderReminderTasks() {
+        const container = document.getElementById('reminder-tasks');
+        document.getElementById('task-count').textContent = parsedTasks.length;
+        if (parsedTasks.length === 0) {
+            container.innerHTML = '<div class="empty-state"><p>未提取到提醒</p></div>';
+            return;
+        }
+
+        let html = '';
+        parsedTasks.forEach((task, idx) => {
+            html += `
+                <div style="background:#fff;padding:14px;border-radius:8px;margin-bottom:10px;border:1px solid #e5e7eb;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span style="font-weight:500;font-size:14px;">提醒 ${idx + 1}</span>
+                        <button class="btn btn-sm btn-danger" onclick="removeTask(${idx})">删除</button>
+                    </div>
+                    <div class="form-group">
+                        <label>任务标题</label>
+                        <input type="text" class="form-control" value="${escapeHtml(task.title || '')}"
+                               onchange="updateTask(${idx}, 'title', this.value)">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>主提醒时间</label>
+                            <input type="datetime-local" class="form-control" value="${formatDateTimeLocal(task.main_remind_time)}"
+                                   onchange="updateTask(${idx}, 'main_remind_time', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>前置提醒时间</label>
+                            <input type="datetime-local" class="form-control" value="${formatDateTimeLocal(task.pre_remind_time)}"
+                                   onchange="updateTask(${idx}, 'pre_remind_time', this.value)">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>地点</label>
+                            <input type="text" class="form-control" value="${escapeHtml(task.location || '')}"
+                                   onchange="updateTask(${idx}, 'location', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>所需材料</label>
+                            <input type="text" class="form-control" value="${escapeHtml(task.materials || '')}"
+                                   onchange="updateTask(${idx}, 'materials', this.value)">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>备注</label>
+                        <textarea class="form-control" rows="2"
+                                  onchange="updateTask(${idx}, 'remark', this.value)">${escapeHtml(task.remark || '')}</textarea>
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function updateTask(idx, field, value) {
+        if (field === 'main_remind_time' || field === 'pre_remind_time') {
+            parsedTasks[idx][field] = value ? value.replace('T', ' ') + ':00' : null;
+        } else {
+            parsedTasks[idx][field] = value;
+        }
+    }
+
+    function removeTask(idx) {
+        parsedTasks.splice(idx, 1);
+        renderReminderTasks();
+    }
+
+    // 批量提交提醒任务
+    function submitReminders() {
+        if (parsedTasks.length === 0) {
+            showAlert('没有可创建的提醒', 'warning');
+            return;
+        }
+        for (let i = 0; i < parsedTasks.length; i++) {
+            const t = parsedTasks[i];
+            if (!t.title || !t.title.trim()) {
+                showAlert(`第 ${i + 1} 条提醒缺少标题`, 'warning');
+                return;
+            }
+            if (!t.main_remind_time) {
+                showAlert(`第 ${i + 1} 条提醒缺少主提醒时间`, 'warning');
+                return;
+            }
+        }
+
+        fetch('/api/reminders/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                tasks: parsedTasks,
+                original_text: document.getElementById('reminder-input').value
+            })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showAlert(`成功创建 ${data.count} 条提醒！`, 'success');
+                setTimeout(() => window.location.href = '/reminders', 1000);
+            } else {
+                showAlert('创建失败: ' + data.error, 'error');
+            }
+        })
+        .catch(err => {
+            showAlert('请求失败: ' + err.message, 'error');
+        });
+    }
+
+    function resetForm() {
+        parsedTasks = [];
+        document.getElementById('parse-result').style.display = 'none';
+        document.getElementById('reminder-input').value = '';
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    // AI 解析时间线
+    let parsedEvents = [];
+
+    function parseTimeline() {
+        const text = document.getElementById('timeline-input').value.trim();
+        if (!text) {
+            showAlert('请输入记录内容', 'warning');
+            return;
+        }
+
+        const btn = document.getElementById('parse-timeline-btn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner" style="display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin 0.8s linear infinite;vertical-align:middle;margin-right:6px;"></span>解析中...';
+
+        const formData = new FormData();
+        formData.append('text', text);
+
+        fetch('/api/timeline/parse', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.innerHTML = '<span>✨ AI 智能解析</span>';
+
+            if (data.success) {
+                parsedEvents = data.data.events || [];
+                renderTimelineEvents();
+                document.getElementById('timeline-result').style.display = 'block';
+                showAlert(`解析成功，共提取 ${parsedEvents.length} 条事件`, 'success');
+            } else {
+                showAlert('解析失败: ' + data.error, 'error');
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.innerHTML = '<span>✨ AI 智能解析</span>';
+            showAlert('请求失败: ' + err.message, 'error');
+        });
+    }
+
+    function renderTimelineEvents() {
+        const container = document.getElementById('timeline-events');
+        if (parsedEvents.length === 0) {
+            container.innerHTML = '<div class="empty-state"><p>未提取到事件</p></div>';
+            return;
+        }
+
+        let html = '';
+        parsedEvents.forEach((event, idx) => {
+            html += `
+                <div style="background:#fff;padding:14px;border-radius:8px;margin-bottom:10px;border:1px solid #e5e7eb;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                        <span style="font-weight:500;font-size:14px;">事件 ${idx + 1}</span>
+                        <button class="btn btn-sm btn-danger" onclick="removeEvent(${idx})">删除</button>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>事件时间</label>
+                            <input type="datetime-local" class="form-control" value="${formatDateTimeLocal(event.event_time)}"
+                                   onchange="updateEvent(${idx}, 'event_time', this.value)">
+                        </div>
+                        <div class="form-group">
+                            <label>分类</label>
+                            <select class="form-control" onchange="updateEvent(${idx}, 'category', this.value)">
+                                <option value="general" ${event.category === 'general' ? 'selected' : ''}>通用</option>
+                                <option value="health" ${event.category === 'health' ? 'selected' : ''}>健康</option>
+                                <option value="work" ${event.category === 'work' ? 'selected' : ''}>工作</option>
+                                <option value="life" ${event.category === 'life' ? 'selected' : ''}>生活</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>事件描述</label>
+                        <input type="text" class="form-control" value="${event.event_description || ''}"
+                               onchange="updateEvent(${idx}, 'event_description', this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label>关键指标</label>
+                        <input type="text" class="form-control" value="${event.key_metrics || ''}"
+                               onchange="updateEvent(${idx}, 'key_metrics', this.value)"
+                               placeholder="如：体温38.5度, 血压120/80">
+                    </div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function updateEvent(idx, field, value) {
+        if (field === 'event_time') {
+            parsedEvents[idx][field] = value.replace('T', ' ') + ':00';
+        } else {
+            parsedEvents[idx][field] = value;
+        }
+    }
+
+    function removeEvent(idx) {
+        parsedEvents.splice(idx, 1);
+        renderTimelineEvents();
+    }
+
+    function submitTimeline() {
+        if (parsedEvents.length === 0) {
+            showAlert('没有可保存的事件', 'warning');
+            return;
+        }
+
+        fetch('/api/timeline/batch', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                events: parsedEvents,
+                original_text: document.getElementById('timeline-input').value
+            })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showAlert(`成功保存 ${data.count} 条记录！`, 'success');
+                setTimeout(() => window.location.href = '/timeline', 1000);
+            } else {
+                showAlert('保存失败: ' + data.error, 'error');
+            }
+        })
+        .catch(err => {
+            showAlert('请求失败: ' + err.message, 'error');
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,212 @@
+# ============================================
+# AI 定时提醒 + 结构化时间线记事系统
+# Docker Compose（CI 镜像版 - 从阿里云 ACR 拉取，自带 MySQL + Redis）
+#
+# 使用场景：全新环境一键部署，直接拉 CI 构建好的镜像，无需本地构建
+# 镜像来源：GitHub Actions 推送的阿里云 ACR 镜像
+#
+# 部署命令：
+#   cp .env.example .env  # 按需修改
+#   docker compose -f docker-compose.standalone.ci.yml pull
+#   docker compose -f docker-compose.standalone.ci.yml up -d
+# ============================================
+
+name: memoremind
+
+services:
+  # ---------- MySQL 8.0 ----------
+  mysql:
+    image: mysql:8.0
+    container_name: memoremind-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: ${TIMEZONE}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command:
+      - --default-authentication-plugin=mysql_native_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --bind-address=*
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${MYSQL_USER}", "-p${MYSQL_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - memoremind-net
+
+  # ---------- Redis ----------
+  redis:
+    image: redis:7-alpine
+    container_name: memoremind-redis
+    restart: unless-stopped
+    environment:
+      TZ: ${TIMEZONE}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: >
+      redis-server
+      --appendonly yes
+      --save 60 1
+      --loglevel notice
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - memoremind-net
+
+  # ---------- FastAPI Web 服务 ----------
+  fastapi:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-fastapi
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=${REDIS_DB}
+      - APP_HOST=${APP_HOST}
+      - APP_PORT=${APP_PORT}
+      - APP_SECRET_KEY=${APP_SECRET_KEY}
+      - TIMEZONE=${TIMEZONE}
+      - LLM_PROVIDER=${LLM_PROVIDER}
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - LLM_TIMEOUT=${LLM_TIMEOUT}
+      - WEBHOOK_URL=${WEBHOOK_URL}
+      - WEBHOOK_TYPE=${WEBHOOK_TYPE}
+      - WEBHOOK_MAX_RETRIES=${WEBHOOK_MAX_RETRIES}
+      - WEBHOOK_RETRY_INTERVAL=${WEBHOOK_RETRY_INTERVAL}
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - CELERY_WORKER_CONCURRENCY=${CELERY_WORKER_CONCURRENCY}
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+    ports:
+      - "${APP_PORT}:8066"
+    volumes:
+      - ../logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8066"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8066/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - memoremind-net
+
+  # ---------- Celery Beat (调度器) ----------
+  celery-beat:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-celery-beat
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - TIMEZONE=${TIMEZONE}
+      - LLM_PROVIDER=${LLM_PROVIDER}
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - WEBHOOK_URL=${WEBHOOK_URL}
+      - WEBHOOK_TYPE=${WEBHOOK_TYPE}
+      - WEBHOOK_MAX_RETRIES=${WEBHOOK_MAX_RETRIES}
+      - WEBHOOK_RETRY_INTERVAL=${WEBHOOK_RETRY_INTERVAL}
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    volumes:
+      - ../logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      fastapi:
+        condition: service_started
+    command: ["celery", "-A", "app.tasks.celery_app", "beat", "--loglevel=info"]
+    networks:
+      - memoremind-net
+
+  # ---------- Celery Worker (任务执行器) ----------
+  celery-worker:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-celery-worker
+    restart: unless-stopped
+    environment:
+      - TZ=${TIMEZONE}
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - TIMEZONE=${TIMEZONE}
+      - LLM_PROVIDER=${LLM_PROVIDER}
+      - LLM_API_KEY=${LLM_API_KEY}
+      - LLM_API_URL=${LLM_API_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - WEBHOOK_URL=${WEBHOOK_URL}
+      - WEBHOOK_TYPE=${WEBHOOK_TYPE}
+      - WEBHOOK_MAX_RETRIES=${WEBHOOK_MAX_RETRIES}
+      - WEBHOOK_RETRY_INTERVAL=${WEBHOOK_RETRY_INTERVAL}
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - CELERY_WORKER_CONCURRENCY=${CELERY_WORKER_CONCURRENCY}
+    volumes:
+      - ../logs:/app/logs
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      fastapi:
+        condition: service_started
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--concurrency=${CELERY_WORKER_CONCURRENCY}"]
+    networks:
+      - memoremind-net
+
+# ---------- 数据卷 ----------
+volumes:
+  mysql_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# ---------- 网络 ----------
+networks:
+  memoremind-net:
+    driver: bridge
+    enable_ipv6: false

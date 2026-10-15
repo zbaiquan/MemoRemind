@@ -1,0 +1,305 @@
+{% extends "base.html" %}
+
+{% block title %}提醒任务 - AI 提醒系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-title"><span class="icon">📋</span> 提醒任务管理</div>
+
+    <!-- 过滤器 -->
+    <div class="filter-bar">
+        <select onchange="filterByStatus(this.value)">
+            <option value="">全部状态</option>
+            <option value="pending" {% if current_status == 'pending' %}selected{% endif %}>待执行</option>
+            <option value="completed" {% if current_status == 'completed' %}selected{% endif %}>已完成</option>
+            <option value="cancelled" {% if current_status == 'cancelled' %}selected{% endif %}>已取消</option>
+            <option value="failed" {% if current_status == 'failed' %}selected{% endif %}>执行失败</option>
+        </select>
+        <span style="color: #888; font-size: 13px;">共 {{ total }} 条任务</span>
+        <a href="/" class="btn btn-primary btn-sm" style="margin-left: auto;">+ 新建提醒</a>
+    </div>
+
+    <!-- 任务列表 -->
+    {% if tasks %}
+    <table class="table">
+        <thead>
+            <tr>
+                <th>任务标题</th>
+                <th>主提醒时间</th>
+                <th>前置提醒</th>
+                <th>地点</th>
+                <th>状态</th>
+                <th style="width: 200px;">操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for task in tasks %}
+            <tr>
+                <td>
+                    <div style="font-weight: 500;">{{ task.title }}</div>
+                    {% if task.remark %}
+                    <div style="color: #999; font-size: 12px; margin-top: 2px;">{{ task.remark[:50] }}{% if task.remark|length > 50 %}...{% endif %}</div>
+                    {% endif %}
+                </td>
+                <td>{{ task.main_remind_time.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>
+                    {% if task.pre_remind_time %}
+                    {{ task.pre_remind_time.strftime('%m-%d %H:%M') }}
+                    {% else %}
+                    <span style="color: #ccc;">-</span>
+                    {% endif %}
+                </td>
+                <td>{{ task.location or '-' }}</td>
+                <td>
+                    {% if task.status == 'pending' %}
+                    <span class="badge badge-pending">待执行</span>
+                    {% elif task.status == 'completed' %}
+                    <span class="badge badge-completed">已完成</span>
+                    {% elif task.status == 'cancelled' %}
+                    <span class="badge badge-cancelled">已取消</span>
+                    {% elif task.status == 'failed' %}
+                    <span class="badge badge-failed">执行失败</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="actions">
+                        <button class="btn btn-sm btn-secondary" onclick="viewLogs({{ task.id }})">日志</button>
+                        {% if task.status == 'pending' %}
+                        <button class="btn btn-sm btn-warning" onclick="editTask({{ task.id }})">编辑</button>
+                        <button class="btn btn-sm btn-danger" onclick="cancelTask({{ task.id }})">取消</button>
+                        {% endif %}
+                        <button class="btn btn-sm btn-danger" onclick="deleteTask({{ task.id }})">删除</button>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- 分页 -->
+    {% if total > page_size %}
+    <div class="pagination">
+        {% set total_pages = (total + page_size - 1) // page_size %}
+        {% if current_page > 1 %}
+        <a href="?page={{ current_page - 1 }}{% if current_status %}&status={{ current_status }}{% endif %}">上一页</a>
+        {% else %}
+        <span class="disabled">上一页</span>
+        {% endif %}
+
+        {% for p in range(1, total_pages + 1) %}
+        {% if p == current_page %}
+        <span class="active">{{ p }}</span>
+        {% else %}
+        <a href="?page={{ p }}{% if current_status %}&status={{ current_status }}{% endif %}">{{ p }}</a>
+        {% endif %}
+        {% endfor %}
+
+        {% if current_page < total_pages %}
+        <a href="?page={{ current_page + 1 }}{% if current_status %}&status={{ current_status }}{% endif %}">下一页</a>
+        {% else %}
+        <span class="disabled">下一页</span>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">📭</div>
+        <p>暂无提醒任务</p>
+        <a href="/" class="btn btn-primary btn-sm" style="margin-top: 12px;">创建第一个提醒</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- 编辑任务模态框 -->
+<div class="modal-overlay" id="edit-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>编辑提醒任务</h3>
+            <button class="modal-close" onclick="closeModal('edit-modal')">&times;</button>
+        </div>
+        <form id="edit-form">
+            <input type="hidden" id="edit-task-id">
+            <div class="form-group">
+                <label>任务标题</label>
+                <input type="text" id="edit-title" class="form-control">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>主提醒时间</label>
+                    <input type="datetime-local" id="edit-main-time" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>前置提醒时间</label>
+                    <input type="datetime-local" id="edit-pre-time" class="form-control">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>地点</label>
+                    <input type="text" id="edit-location" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>所需材料</label>
+                    <input type="text" id="edit-materials" class="form-control">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>备注</label>
+                <textarea id="edit-remark" class="form-control" rows="2"></textarea>
+            </div>
+        </form>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('edit-modal')">取消</button>
+            <button class="btn btn-primary" onclick="saveEdit()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 日志模态框 -->
+<div class="modal-overlay" id="logs-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>推送日志</h3>
+            <button class="modal-close" onclick="closeModal('logs-modal')">&times;</button>
+        </div>
+        <div id="logs-content">
+            <div class="empty-state"><p>加载中...</p></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('logs-modal')">关闭</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function filterByStatus(status) {
+        window.location.href = '/reminders?status=' + status;
+    }
+
+    function editTask(taskId) {
+        fetch(`/api/reminders/${taskId}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    const t = data.data;
+                    document.getElementById('edit-task-id').value = t.id;
+                    document.getElementById('edit-title').value = t.title;
+                    document.getElementById('edit-main-time').value = formatDateTimeLocal(t.main_remind_time);
+                    document.getElementById('edit-pre-time').value = formatDateTimeLocal(t.pre_remind_time);
+                    document.getElementById('edit-location').value = t.location || '';
+                    document.getElementById('edit-materials').value = t.materials || '';
+                    document.getElementById('edit-remark').value = t.remark || '';
+                    openModal('edit-modal');
+                }
+            });
+    }
+
+    function saveEdit() {
+        const taskId = document.getElementById('edit-task-id').value;
+        const formData = new FormData();
+        formData.append('title', document.getElementById('edit-title').value);
+        formData.append('main_remind_time', document.getElementById('edit-main-time').value.replace('T', ' ') + ':00');
+        const preTime = document.getElementById('edit-pre-time').value;
+        if (preTime) {
+            formData.append('pre_remind_time', preTime.replace('T', ' ') + ':00');
+        }
+        formData.append('location', document.getElementById('edit-location').value);
+        formData.append('materials', document.getElementById('edit-materials').value);
+        formData.append('remark', document.getElementById('edit-remark').value);
+
+        fetch(`/api/reminders/${taskId}`, {
+            method: 'PUT',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showAlert('更新成功', 'success');
+                closeModal('edit-modal');
+                setTimeout(() => location.reload(), 500);
+            } else {
+                showAlert('更新失败: ' + data.error, 'error');
+            }
+        });
+    }
+
+    function cancelTask(taskId) {
+        if (!confirm('确定要取消此提醒任务吗？')) return;
+
+        fetch(`/api/reminders/${taskId}/cancel`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('已取消', 'success');
+                    setTimeout(() => location.reload(), 500);
+                } else {
+                    showAlert('操作失败: ' + data.error, 'error');
+                }
+            });
+    }
+
+    function deleteTask(taskId) {
+        if (!confirm('确定要删除此提醒任务吗？此操作不可恢复。')) return;
+
+        fetch(`/api/reminders/${taskId}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('已删除', 'success');
+                    setTimeout(() => location.reload(), 500);
+                } else {
+                    showAlert('删除失败: ' + data.error, 'error');
+                }
+            });
+    }
+
+    function viewLogs(taskId) {
+        openModal('logs-modal');
+        document.getElementById('logs-content').innerHTML = '<div class="empty-state"><p>加载中...</p></div>';
+
+        fetch(`/api/reminders/${taskId}/logs`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success && data.data.length > 0) {
+                    let html = '<table class="table"><thead><tr><th>类型</th><th>时间</th><th>状态</th><th>重试</th></tr></thead><tbody>';
+                    data.data.forEach(log => {
+                        html += `
+                            <tr>
+                                <td>${log.remind_type === 'main' ? '主提醒' : '前置提醒'}</td>
+                                <td>${log.push_time}</td>
+                                <td><span class="badge badge-${log.status}">${log.status === 'success' ? '成功' : '失败'}</span></td>
+                                <td>${log.retry_count} 次</td>
+                            </tr>
+                        `;
+                        if (log.error_message) {
+                            html += `<tr><td colspan="4" style="color:#dc2626;font-size:12px;">错误: ${log.error_message}</td></tr>`;
+                        }
+                    });
+                    html += '</tbody></table>';
+                    document.getElementById('logs-content').innerHTML = html;
+                } else {
+                    document.getElementById('logs-content').innerHTML = '<div class="empty-state"><p>暂无推送日志</p></div>';
+                }
+            });
+    }
+
+    function openModal(id) {
+        document.getElementById(id).classList.add('active');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    // 点击遮罩关闭
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.addEventListener('click', e => {
+            if (e.target === overlay) {
+                overlay.classList.remove('active');
+            }
+        });
+    });
+</script>
+{% endblock %}

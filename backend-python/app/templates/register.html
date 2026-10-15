@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册 - AI 提醒系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="login-wrapper">
+        <div class="login-card">
+            <div class="login-header">
+                <div class="logo">⏰</div>
+                <h1>用户注册</h1>
+                <p>创建你的 AI 提醒账号</p>
+            </div>
+
+            <div id="msg" class="login-error" style="display:none;"></div>
+
+            <form id="registerForm" action="/register" method="post">
+                <div class="form-group">
+                    <label for="username">用户名</label>
+                    <input type="text" id="username" name="username" class="form-control"
+                           placeholder="3-50 个字符" required minlength="3" maxlength="50">
+                </div>
+                <div class="form-group">
+                    <label for="email">邮箱</label>
+                    <input type="email" id="email" name="email" class="form-control"
+                           placeholder="请输入邮箱" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">密码</label>
+                    <input type="password" id="password" name="password" class="form-control"
+                           placeholder="至少 6 位" required minlength="6">
+                </div>
+                <div class="form-group">
+                    <label for="password2">确认密码</label>
+                    <input type="password" id="password2" class="form-control"
+                           placeholder="再次输入密码" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn">注 册</button>
+            </form>
+
+            <div class="login-footer">
+                已有账号？<a href="/login">返回登录</a>
+            </div>
+            {% if require_verify %}
+            <p style="text-align:center;color:#888;font-size:12px;margin-top:10px;">
+                注册后需验证邮箱方可登录
+            </p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('registerForm');
+        const msg = document.getElementById('msg');
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            msg.style.display = 'none';
+            const p1 = document.getElementById('password').value;
+            const p2 = document.getElementById('password2').value;
+            if (p1 !== p2) {
+                msg.textContent = '两次输入的密码不一致';
+                msg.style.display = 'block';
+                return;
+            }
+            const fd = new FormData(form);
+            const resp = await fetch('/register', { method: 'POST', body: fd });
+            if (resp.ok) {
+                const data = await resp.json().catch(() => ({}));
+                if (data.need_verify) {
+                    alert('注册成功，请查收验证邮件完成邮箱验证后再登录');
+                    window.location.href = '/login';
+                } else {
+                    window.location.href = '/';
+                }
+            } else {
+                const data = await resp.json().catch(() => ({}));
+                msg.textContent = data.detail || '注册失败';
+                msg.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>

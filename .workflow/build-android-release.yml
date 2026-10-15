@@ -1,0 +1,58 @@
+version: "1.0"
+name: build-android-release
+displayName: Android APK 构建与发布
+
+triggers:
+  push:
+    tags:
+      prefix:
+        - v
+
+stages:
+  - stage:
+    name: build_release
+    displayName: 构建并发布
+    strategy: naturally
+    trigger: auto
+    steps:
+      - step: build@gradle
+        name: build_flutter_apk
+        displayName: Flutter 构建 APK
+        jdkVersion: 17
+        gradleVersion: 4.4
+        commands: |
+          set -e
+          git clone -b stable --depth 1 https://mirrors.tuna.tsinghua.edu.cn/git/flutter-sdk.git /opt/flutter
+          export PATH=/opt/flutter/bin:$PATH
+          export PUB_HOSTED_URL=https://pub.flutter-io.cn
+          export FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn
+          flutter config --no-analytics
+          cd app-cross-platform
+          echo "flutter.sdk=/opt/flutter" > android/local.properties
+          if [ ! -f android/gradlew ]; then
+            flutter create --platforms=android .
+            git checkout -- android/ 2>/dev/null || true
+          fi
+          flutter pub get
+          flutter build apk --release
+          TAG=$(git describe --tags --exact-match 2>/dev/null || echo "snapshot")
+          APK_DIR=build/app/outputs/flutter-apk
+          cp "$APK_DIR/app-release.apk" "$APK_DIR/memoremind-${TAG}-release.apk"
+          (cd "$APK_DIR" && sha256sum "memoremind-${TAG}-release.apk" > SHA256SUMS.txt)
+          cp "$APK_DIR/memoremind-${TAG}-release.apk" ../memoremind-release.apk
+          cp "$APK_DIR/SHA256SUMS.txt" ../SHA256SUMS.txt
+          cd ..
+          echo "RELEASE_TAG=${TAG}" >> GITEE_PARAMS
+          ls -lh memoremind-release.apk SHA256SUMS.txt
+
+      - step: publish@gitee-release
+        name: publish_gitee_release
+        displayName: 发布到 Gitee 发行版
+        dependsOn: build_flutter_apk
+        tagName: ${RELEASE_TAG}
+        releaseName: Android ${RELEASE_TAG}
+        description: Android release APK
+        assertFiles:
+          - ./memoremind-release.apk
+          - ./SHA256SUMS.txt
+        allowUpdate: true

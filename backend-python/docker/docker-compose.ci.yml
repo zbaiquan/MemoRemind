@@ -1,0 +1,134 @@
+# ============================================
+# AI 定时提醒 + 结构化时间线记事系统
+# Docker Compose（CI 镜像版 - 从阿里云 ACR 拉取，连接 1panel 已有的 MySQL / Redis）
+#
+# 使用场景：服务器不想本地构建，直接拉 CI 构建好的镜像部署
+# 镜像来源：GitHub Actions 推送的阿里云 ACR 镜像
+#
+# 前置条件：
+#   1. 1panel 已创建 MySQL、Redis 容器，容器名分别为 mysql、redis
+#   2. 二者均加入 1panel-network 网络
+#   3. MySQL 中已创建数据库 ai_reminder 及用户（或用 root）
+#
+# 部署命令：
+#   docker compose -f docker-compose.ci.yml pull
+#   docker compose -f docker-compose.ci.yml up -d
+# ============================================
+
+name: memoremind
+
+services:
+  # ---------- FastAPI Web 服务 ----------
+  fastapi:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-fastapi
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      # ---- MySQL（容器名 mysql，走 1panel-network 内部 DNS）----
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=reminder_user
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=ai_reminder
+      # ---- Redis（容器名 redis）----
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      # ---- 应用 ----
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8066
+      - APP_SECRET_KEY=ai-reminder-secret-key-change-me
+      - TIMEZONE=Asia/Shanghai
+      # ---- 大模型（如不想走环境变量，可在页面「设置」中配置）----
+      - LLM_PROVIDER=doubao
+      - LLM_API_KEY=
+      - LLM_API_URL=https://ark.cn-beijing.volces.com/api/v3/chat/completions
+      - LLM_MODEL=doubao-seed-2-1-lite-260915
+      - LLM_TIMEOUT=30
+      # ---- WebHook（如不想走环境变量，可在页面「设置」中配置）----
+      - WEBHOOK_URL=
+      - WEBHOOK_TYPE=dingtalk
+      - WEBHOOK_SECRET=
+      - WEBHOOK_KEYWORDS=
+      - WEBHOOK_MAX_RETRIES=3
+      - WEBHOOK_RETRY_INTERVAL=60
+      # ---- Celery ----
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD}@redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD}@redis:6379/2
+      - CELERY_WORKER_CONCURRENCY=2
+      # ---- 管理员（首次启动自动创建）----
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+    ports:
+      # 注意：Docker 开启 ip6tables 的 Linux 主机上，普通映射会自动同时绑定 IPv4+IPv6，
+      # 不要额外加 "[::]:8066:8066"，否则与自动绑定冲突报 port is already allocated
+      - "8066:8066"
+    volumes:
+      - ../logs:/app/logs
+    depends_on:
+      - celery-worker
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8066"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8066/docs')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - 1panel-network
+
+  # ---------- Celery Beat (调度器) ----------
+  celery-beat:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-celery-beat
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=reminder_user
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=ai_reminder
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - TIMEZONE=Asia/Shanghai
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD}@redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD}@redis:6379/2
+    volumes:
+      - ../logs:/app/logs
+    command: ["celery", "-A", "app.tasks.celery_app", "beat", "--loglevel=info", "-s", "logs/celerybeat-schedule"]
+    networks:
+      - 1panel-network
+
+  # ---------- Celery Worker (任务执行器) ----------
+  celery-worker:
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    container_name: memoremind-celery-worker
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Shanghai
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=reminder_user
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_DATABASE=ai_reminder
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - TIMEZONE=Asia/Shanghai
+      - CELERY_BROKER_URL=redis://:${REDIS_PASSWORD}@redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://:${REDIS_PASSWORD}@redis:6379/2
+      - CELERY_WORKER_CONCURRENCY=2
+    volumes:
+      - ../logs:/app/logs
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    networks:
+      - 1panel-network
+
+# ---------- 网络：复用 1panel 默认网络 ----------
+networks:
+  1panel-network:
+    external: true

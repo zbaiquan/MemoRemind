@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  网络安全策略：
+  - 本应用面向「用户自建后端」，服务器地址在运行期可改（含 IPv6 / 局域网 IP），
+    而 Network Security Config 只能编译期固定，无法枚举用户可能填写的地址，
+    因此这里放行明文（HTTP）；
+  - 仍保留系统信任锚，HTTPS 场景按系统证书校验，不走自定义信任链；
+  - 若后续后端支持 HTTPS，可将 base-config 的 cleartextTrafficPermitted 改回 false。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

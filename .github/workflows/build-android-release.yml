@@ -1,0 +1,187 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '自定义 versionName（如 1.0.3-rc6；留空则取 pubspec 版本名）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  # versionCode = VERSION_CODE_BASE + 本工作流运行序号（github.run_number 每次运行 +1，
+  # 即使代码无改动也自增）。若 workflow 被删除重建导致 run_number 归零，需调大基数，
+  # 保证 versionCode 只增不减（必须大于已安装 APK 的 versionCode 才能覆盖升级）。
+  VERSION_CODE_BASE: 10
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-cross-platform
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Write local.properties
+        run: echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+
+      - name: Ensure Gradle wrapper
+        run: |
+          if [ ! -f android/gradlew ]; then
+            flutter create --platforms=android .
+            git checkout -- android/ 2>/dev/null || true
+          fi
+
+      - name: Setup release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          keyAlias=${{ secrets.KEY_ALIAS }}
+          keyPassword=${{ secrets.KEY_PASSWORD }}
+          storeFile=upload-keystore.jks
+          storePassword=${{ secrets.STORE_PASSWORD }}
+          storeType=jks
+          EOF
+            echo "Using release keystore (release-signed APK)"
+          else
+            echo "KEYSTORE_BASE64 not set, falling back to debug signing"
+          fi
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      # 解析本次构建的版本：versionName 支持 RC 后缀，versionCode 自动递增。
+      # versionName 优先级：手动输入 > tag 去 v 前缀（v1.0.3-rc6 → 1.0.3-rc6）> pubspec。
+      - name: Resolve app version
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VNAME="$INPUT_VERSION_NAME"
+          elif [[ "$GITHUB_REF_NAME" == v* ]]; then
+            VNAME="${GITHUB_REF_NAME#v}"
+          else
+            VNAME=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          fi
+          VCODE=$(( VERSION_CODE_BASE + ${{ github.run_number }} ))
+          echo "VERSION_NAME=$VNAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VCODE" >> "$GITHUB_ENV"
+          echo "Resolved: versionName=$VNAME versionCode=$VCODE"
+
+      - name: Build release APK
+        run: flutter build apk --release --build-name="$VERSION_NAME" --build-number="$VERSION_CODE"
+
+      # 校验产物清单中的版本与 CI 预期一致，不一致则构建失败
+      - name: Verify APK versionName/versionCode
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          BADGING=$("$AAPT" dump badging "$APK" | head -1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "versionCode='$VERSION_CODE'" \
+            || { echo "::error::APK versionCode 与预期不符（期望 $VERSION_CODE）"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='$VERSION_NAME'" \
+            || { echo "::error::APK versionName 与预期不符（期望 $VERSION_NAME）"; exit 1; }
+          echo "APK 版本校验通过: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+
+      - name: Prepare release assets
+        run: |
+          APK_DIR=build/app/outputs/flutter-apk
+          TAG=${GITHUB_REF_NAME}
+          cp "$APK_DIR/app-release.apk" "$APK_DIR/memoremind-${TAG}-release.apk"
+          (cd "$APK_DIR" && sha256sum "memoremind-${TAG}-release.apk" > SHA256SUMS.txt)
+          MAP=build/app/outputs/mapping/release/mapping.txt
+          if [ -f "$MAP" ]; then
+            cp "$MAP" "$APK_DIR/mapping-${TAG}.txt"
+          fi
+          ls -lh "$APK_DIR"
+
+      - name: Create GitHub Release & upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Android ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            app-cross-platform/build/app/outputs/flutter-apk/memoremind-*.apk
+            app-cross-platform/build/app/outputs/flutter-apk/SHA256SUMS.txt
+            app-cross-platform/build/app/outputs/flutter-apk/mapping-*.txt
+
+      # 尽力而为：将 APK 同步上传到 Gitee 发行版（国内用户下载更快）。
+      # 因跨境上传可能慢/失败，设置超时 + continue-on-error，不阻塞 GitHub Release。
+      - name: Upload to Gitee Release (best-effort)
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "GITEE_TOKEN not set, skipping Gitee upload"
+            exit 0
+          fi
+          TAG=${GITHUB_REF_NAME}
+          OWNER=<OWNER>
+          REPO=memo-remind
+          APK_DIR=app-cross-platform/build/app/outputs/flutter-apk
+          APK="$APK_DIR/memoremind-${TAG}-release.apk"
+          SHA="$APK_DIR/SHA256SUMS.txt"
+          API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
+          # 创建或获取已有发行版
+          RESP=$(curl -s --connect-timeout 20 --max-time 60 \
+            -X POST "${API}/releases" \
+            -d "access_token=${GITEE_TOKEN}" \
+            -d "tag_name=${TAG}" \
+            -d "name=Android ${TAG}" \
+            -d "body=Android release APK" \
+            -d "target_commitish=main")
+          ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
+          if [ -z "$ID" ]; then
+            RESP=$(curl -s --connect-timeout 20 --max-time 60 \
+              "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}")
+            ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
+          fi
+          if [ -z "$ID" ]; then
+            echo "Failed to get/create Gitee release: $RESP"
+            exit 1
+          fi
+          echo "Gitee release id: $ID"
+          APK_HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
+            --connect-timeout 20 --max-time 420 --retry 1 --retry-delay 3 \
+            -X POST "${API}/releases/${ID}/release_attachments" \
+            -F "access_token=${GITEE_TOKEN}" -F "file=@${APK}")
+          echo "APK upload HTTP $APK_HTTP"
+          SHA_HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
+            --connect-timeout 20 --max-time 60 \
+            -X POST "${API}/releases/${ID}/release_attachments" \
+            -F "access_token=${GITEE_TOKEN}" -F "file=@${SHA}")
+          echo "SHA upload HTTP $SHA_HTTP"
+          if [ "$APK_HTTP" != "201" ] || [ "$SHA_HTTP" != "201" ]; then
+            echo "Gitee upload failed (best-effort, skipping)"
+            exit 1
+          fi
+          echo "Published to Gitee Release: https://gitee.com/${OWNER}/${REPO}/releases/tag/${TAG}"
+

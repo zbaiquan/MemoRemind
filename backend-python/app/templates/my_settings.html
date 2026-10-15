@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}个人设置 - MemoRemind{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-title"><span class="icon">🔔</span> 我的 WebHook 推送</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        提醒消息将推送到你填写的 WebHook 地址。支持钉钉、飞书机器人。
+    </p>
+    <form id="webhook-form">
+        <div class="form-row">
+            <div class="form-group">
+                <label>WebHook 类型</label>
+                <select name="webhook_type" class="form-control">
+                    <option value="dingtalk" {% if user.webhook_type == 'dingtalk' %}selected{% endif %}>钉钉机器人</option>
+                    <option value="feishu" {% if user.webhook_type == 'feishu' %}selected{% endif %}>飞书机器人</option>
+                    <option value="custom" {% if user.webhook_type == 'custom' %}selected{% endif %}>自定义</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>自定义关键词（选填）</label>
+                <input type="text" name="webhook_keywords" class="form-control"
+                       value="{{ user.webhook_keywords or '' }}" placeholder="多个用逗号分隔，如：提醒,通知">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>WebHook 地址</label>
+            <input type="text" name="webhook_url" class="form-control"
+                   value="{{ user.webhook_url or '' }}" placeholder="请输入你的 WebHook URL">
+        </div>
+        <div class="form-group">
+            <label>签名密钥（选填）</label>
+            <input type="password" name="webhook_secret" class="form-control"
+                   value="" placeholder="{{ '已配置，留空不修改' if user.webhook_secret else '钉钉/飞书机器人的签名密钥' }}">
+        </div>
+        <div style="text-align: right; display: flex; gap: 10px; justify-content: flex-end;">
+            <button type="button" class="btn btn-secondary" onclick="testWebhook(this)">测试推送</button>
+            <button type="button" class="btn btn-primary" onclick="saveConfig('webhook-form', this)">保存</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="icon">🤖</span> 我的大模型 API（选填）</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        填写后使用你自己的大模型解析提醒/时间线；留空则使用平台默认模型。
+    </p>
+    <form id="llm-form">
+        <div class="form-group">
+            <label>API 地址</label>
+            <input type="text" name="llm_api_url" class="form-control"
+                   value="{{ user.llm_api_url or '' }}" placeholder="如：https://ark.cn-beijing.volces.com/api/v3/chat/completions">
+        </div>
+        <div class="form-group">
+            <label>API Key</label>
+            <input type="password" name="llm_api_key" class="form-control"
+                   value="" placeholder="{{ '已配置，留空不修改' if user.llm_api_key else '请输入 API Key' }}">
+        </div>
+        <div class="form-group">
+            <label>模型名称</label>
+            <input type="text" name="llm_model" class="form-control"
+                   value="{{ user.llm_model or '' }}" placeholder="如：doubao-pro-32k">
+        </div>
+        <div style="text-align: right;">
+            <button type="button" class="btn btn-primary" onclick="saveConfig('llm-form', this)">保存</button>
+        </div>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function saveConfig(formId, btn) {
+        const form = document.getElementById(formId);
+        const formData = new FormData(form);
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '保存中...';
+
+        fetch('/api/config', { method: 'POST', body: formData })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert(data.success ? '保存成功' : '保存失败: ' + data.error, data.success ? 'success' : 'error');
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert('请求失败: ' + err.message, 'error');
+            });
+    }
+
+    function testWebhook(btn) {
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '测试中...';
+        fetch('/api/config/webhook/test', { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert(data.success ? '测试推送成功' : '测试失败: ' + data.error, data.success ? 'success' : 'error');
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert('请求失败: ' + err.message, 'error');
+            });
+    }
+</script>
+{% endblock %}

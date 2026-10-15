@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+
+{% block title %}系统设置 - AI 提醒系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-title"><span class="icon">🤖</span> 大模型 API 配置</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        配置大模型 API 用于 AI 解析自然语言提醒和时间线记录。支持豆包、通义千问等 OpenAI 兼容格式。
+    </p>
+
+    <form id="llm-form">
+        <input type="hidden" name="_scope" value="platform">
+        <div class="form-row">
+            <div class="form-group">
+                <label>大模型提供商</label>
+                <select name="llm_provider" class="form-control">
+                    <option value="doubao" {% if configs.llm_provider == 'doubao' %}selected{% endif %}>豆包 (火山引擎)</option>
+                    <option value="qwen" {% if configs.llm_provider == 'qwen' %}selected{% endif %}>通义千问 (阿里云)</option>
+                    <option value="openai" {% if configs.llm_provider == 'openai' %}selected{% endif %}>OpenAI 兼容</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>模型名称</label>
+                <input type="text" name="llm_model" class="form-control"
+                       value="{{ configs.llm_model }}"
+                       placeholder="如：doubao-pro-32k">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>API Key</label>
+            <input type="password" name="llm_api_key" class="form-control"
+                   value=""
+                   placeholder="{{ '已配置，留空不修改' if configs.llm_api_key else '请输入 API Key' }}">
+        </div>
+        <div class="form-group">
+            <label>API 地址</label>
+            <input type="text" name="llm_api_url" class="form-control"
+                   value="{{ configs.llm_api_url }}"
+                   placeholder="如：https://ark.cn-beijing.volces.com/api/v3/chat/completions">
+        </div>
+        <div class="form-group">
+            <label>请求超时时间（秒）</label>
+            <input type="number" name="llm_timeout" class="form-control"
+                   value="{{ configs.llm_timeout or 30 }}" min="5" max="120">
+        </div>
+        <div style="text-align: right;">
+            <button type="button" class="btn btn-primary" onclick="saveConfig('llm-form', this)">保存大模型配置</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="icon">🔔</span> WebHook 推送配置</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        配置 WebHook 地址用于推送提醒消息。支持钉钉机器人、飞书机器人、自定义 WebHook。
+    </p>
+
+    <form id="webhook-form">
+        <input type="hidden" name="_scope" value="platform">
+        <div class="form-row">
+            <div class="form-group">
+                <label>WebHook 类型</label>
+                <select name="webhook_type" class="form-control">
+                    <option value="dingtalk" {% if configs.webhook_type == 'dingtalk' %}selected{% endif %}>钉钉机器人</option>
+                    <option value="feishu" {% if configs.webhook_type == 'feishu' %}selected{% endif %}>飞书机器人</option>
+                    <option value="custom" {% if configs.webhook_type == 'custom' %}selected{% endif %}>自定义</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>最大重试次数</label>
+                <input type="number" name="webhook_max_retries" class="form-control"
+                       value="{{ configs.webhook_max_retries or 3 }}" min="0" max="10">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>WebHook 地址</label>
+            <input type="text" name="webhook_url" class="form-control"
+                   value="{{ configs.webhook_url }}"
+                   placeholder="请输入 WebHook URL">
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>签名校验密钥（选填）</label>
+                <input type="password" name="webhook_secret" class="form-control"
+                       value=""
+                       placeholder="{{ '已配置，留空不修改' if configs.webhook_secret else '钉钉/飞书机器人的签名密钥' }}">
+            </div>
+            <div class="form-group">
+                <label>自定义关键词（选填）</label>
+                <input type="text" name="webhook_keywords" class="form-control"
+                       value="{{ configs.webhook_keywords }}"
+                       placeholder="多个用逗号分隔，如：提醒,通知">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>重试间隔（秒）</label>
+            <input type="number" name="webhook_retry_interval" class="form-control"
+                   value="{{ configs.webhook_retry_interval or 60 }}" min="10" max="3600">
+        </div>
+        <div style="text-align: right; display: flex; gap: 10px; justify-content: flex-end;">
+            <button type="button" class="btn btn-secondary" onclick="testWebhook(this)">测试推送</button>
+            <button type="button" class="btn btn-primary" onclick="saveConfig('webhook-form', this)">保存 WebHook 配置</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="icon">👥</span> 注册与用户</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        控制是否允许访客自行注册账号，以及注册后是否必须验证邮箱才能登录。
+    </p>
+    <form id="reg-form">
+        <input type="hidden" name="_scope" value="platform">
+        <div class="form-group">
+            <label>
+                <input type="hidden" name="allow_public_registration" value="0">
+                <input type="checkbox" name="allow_public_registration" value="1"
+                       {% if configs.allow_public_registration == '1' %}checked{% endif %}>
+                允许公开注册
+            </label>
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="hidden" name="require_email_verification" value="0">
+                <input type="checkbox" name="require_email_verification" value="1"
+                       {% if configs.require_email_verification == '1' %}checked{% endif %}>
+                注册后必须验证邮箱才能登录
+            </label>
+        </div>
+        <div style="text-align: right;">
+            <button type="button" class="btn btn-primary" onclick="saveConfig('reg-form', this)">保存</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="icon">✉️</span> SMTP 邮件配置</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        配置 SMTP 服务器用于发送邮箱验证邮件。未配置时邮件将以开发模式输出到日志，不会真实发送。
+    </p>
+    <form id="smtp-form">
+        <input type="hidden" name="_scope" value="platform">
+        <div class="form-row">
+            <div class="form-group">
+                <label>SMTP 服务器</label>
+                <input type="text" name="smtp_host" class="form-control"
+                       value="{{ configs.smtp_host }}" placeholder="如：smtp.163.com">
+            </div>
+            <div class="form-group">
+                <label>端口</label>
+                <input type="number" name="smtp_port" class="form-control"
+                       value="{{ configs.smtp_port or 465 }}" placeholder="465">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>发件邮箱</label>
+                <input type="email" name="smtp_user" class="form-control"
+                       value="{{ configs.smtp_user }}" placeholder="your@163.com">
+            </div>
+            <div class="form-group">
+                <label>授权码 / 密码</label>
+                <input type="password" name="smtp_password" class="form-control"
+                       value="" placeholder="{{ '已配置，留空不修改' if configs.smtp_password else '请输入授权码' }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>发件人显示</label>
+                <input type="text" name="smtp_from" class="form-control"
+                       value="{{ configs.smtp_from }}" placeholder="AI 提醒系统">
+            </div>
+            <div class="form-group">
+                <label>加密方式</label>
+                <select name="smtp_use_ssl" class="form-control">
+                    <option value="1" {% if configs.smtp_use_ssl != '0' %}selected{% endif %}>SSL (465)</option>
+                    <option value="0" {% if configs.smtp_use_ssl == '0' %}selected{% endif %}>STARTTLS (587)</option>
+                </select>
+            </div>
+        </div>
+        <div style="text-align: right; display: flex; gap: 10px; justify-content: flex-end;">
+            <button type="button" class="btn btn-secondary" onclick="testSmtp(this)">发送测试邮件</button>
+            <button type="button" class="btn btn-primary" onclick="saveConfig('smtp-form', this)">保存 SMTP 配置</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="card-title"><span class="icon">ℹ️</span> 配置说明</div>
+    <div style="font-size: 13px; color: #666; line-height: 1.8;">
+        <p><strong>豆包 API 获取方式：</strong></p>
+        <ol style="padding-left: 20px; margin-bottom: 12px;">
+            <li>登录火山引擎方舟平台：<a href="https://console.volcengine.com/ark" target="_blank">https://console.volcengine.com/ark</a></li>
+            <li>创建推理接入点，获取 API Key 和接入点 ID</li>
+            <li>API 地址格式：<code>https://ark.cn-beijing.volces.com/api/v3/chat/completions</code></li>
+            <li>模型名称填写接入点 ID，如：<code>doubao-pro-32k</code></li>
+        </ol>
+        <p><strong>钉钉机器人配置：</strong></p>
+        <ol style="padding-left: 20px;">
+            <li>钉钉群设置 → 智能群助手 → 添加机器人 → 自定义机器人</li>
+            <li>安全设置建议选择"加签"或"自定义关键词"（关键词包含"提醒"即可）</li>
+            <li>复制 WebHook 地址填入上方</li>
+        </ol>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function saveConfig(formId, btn) {
+        const form = document.getElementById(formId);
+        const formData = new FormData(form);
+
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '保存中...';
+
+        fetch('/api/config', {
+            method: 'POST',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+
+            if (data.success) {
+                showAlert('配置保存成功', 'success');
+            } else {
+                showAlert('保存失败: ' + data.error, 'error');
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+            showAlert('请求失败: ' + err.message, 'error');
+        });
+    }
+
+    function testWebhook(btn) {
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '测试中...';
+
+        fetch('/api/config/webhook/test', { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+
+                if (data.success) {
+                    showAlert('测试推送成功！请检查机器人是否收到消息', 'success');
+                } else {
+                    showAlert('测试失败: ' + data.error, 'error');
+                }
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert('请求失败: ' + err.message, 'error');
+            });
+    }
+
+    function testSmtp(btn) {
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '发送中...';
+
+        fetch('/api/config/smtp/test', { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+
+                if (data.success) {
+                    showAlert('测试邮件已发送，请查收', 'success');
+                } else {
+                    showAlert('发送失败: ' + data.error, 'error');
+                }
+            })
+            .catch(err => {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                showAlert('请求失败: ' + err.message, 'error');
+            });
+    }
+</script>
+{% endblock %}

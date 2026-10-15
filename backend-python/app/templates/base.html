@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AI 提醒系统{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% block body %}
+    <nav class="navbar">
+        <div class="navbar-brand">
+            <span class="icon">⏰</span>
+            <span>AI 提醒系统</span>
+        </div>
+        <ul class="navbar-menu">
+            <li><a href="/" class="{% if active_page == 'home' %}active{% endif %}">首页</a></li>
+            <li><a href="/reminders" class="{% if active_page == 'reminders' %}active{% endif %}">提醒任务</a></li>
+            <li><a href="/timeline" class="{% if active_page == 'timeline' %}active{% endif %}">时间线</a></li>
+            <li><a href="/my/settings" class="{% if active_page == 'my_settings' %}active{% endif %}">个人设置</a></li>
+            {% if is_admin %}
+            <li><a href="/settings" class="{% if active_page == 'settings' %}active{% endif %}">平台设置</a></li>
+            <li><a href="/admin/users" class="{% if active_page == 'admin' %}active{% endif %}">用户管理</a></li>
+            {% endif %}
+        </ul>
+        <div class="navbar-user">
+            <form action="/logout" method="post">
+                <button type="submit" class="logout-btn">退出</button>
+            </form>
+        </div>
+    </nav>
+
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+    {% endblock %}
+
+    <script>
+        // 通用工具函数
+        function showAlert(message, type = 'info') {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type}`;
+            alertDiv.textContent = message;
+            alertDiv.style.cssText = 'position:fixed;top:20px;right:20px;z-index:2000;min-width:200px;';
+            document.body.appendChild(alertDiv);
+            setTimeout(() => alertDiv.remove(), 3000);
+        }
+
+        function formatDateTimeLocal(dtStr) {
+            // 将 YYYY-MM-DD HH:mm:ss 转换为 datetime-local 格式
+            if (!dtStr) return '';
+            return dtStr.replace(' ', 'T').substring(0, 16);
+        }
+
+        function formatDateTimeDisplay(dtStr) {
+            if (!dtStr) return '';
+            return dtStr.replace('T', ' ').substring(0, 16);
+        }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

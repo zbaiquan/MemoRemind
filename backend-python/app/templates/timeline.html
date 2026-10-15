@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}时间线 - AI 提醒系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-title"><span class="icon">📅</span> 时间线记事</div>
+
+    <!-- 过滤器 -->
+    <div class="filter-bar">
+        <select onchange="filterByCategory(this.value)">
+            <option value="">全部分类</option>
+            <option value="general" {% if current_category == 'general' %}selected{% endif %}>通用</option>
+            <option value="health" {% if current_category == 'health' %}selected{% endif %}>健康</option>
+            <option value="work" {% if current_category == 'work' %}selected{% endif %}>工作</option>
+            <option value="life" {% if current_category == 'life' %}selected{% endif %}>生活</option>
+        </select>
+        <span style="color: #888; font-size: 13px;">共 {{ total }} 条记录</span>
+        <a href="/" class="btn btn-primary btn-sm" style="margin-left: auto;">+ 新增记录</a>
+    </div>
+
+    <!-- 时间线列表 -->
+    {% if records %}
+    <div class="timeline">
+        {% for record in records %}
+        <div class="timeline-item {{ record.category }}">
+            <div class="timeline-category">
+                {% if record.category == 'health' %}健康
+                {% elif record.category == 'work' %}工作
+                {% elif record.category == 'life' %}生活
+                {% else %}通用{% endif %}
+            </div>
+            <div class="timeline-time">{{ record.event_time.strftime('%Y-%m-%d %H:%M') }}</div>
+            <div class="timeline-content">{{ record.event_description }}</div>
+            {% if record.key_metrics %}
+            <div class="timeline-metrics">
+                {% set metrics = record.key_metrics.split(',') %}
+                {% for m in metrics %}
+                {% if m.strip() %}
+                <span class="timeline-metric-tag">{{ m.strip() }}</span>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% endif %}
+            <div class="timeline-actions">
+                <button class="btn btn-sm btn-secondary" onclick="editRecord({{ record.id }})">编辑</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteRecord({{ record.id }})">删除</button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- 分页 -->
+    {% if total > page_size %}
+    <div class="pagination">
+        {% set total_pages = (total + page_size - 1) // page_size %}
+        {% if current_page > 1 %}
+        <a href="?page={{ current_page - 1 }}{% if current_category %}&category={{ current_category }}{% endif %}">上一页</a>
+        {% else %}
+        <span class="disabled">上一页</span>
+        {% endif %}
+
+        {% for p in range(1, total_pages + 1) %}
+        {% if p == current_page %}
+        <span class="active">{{ p }}</span>
+        {% else %}
+        <a href="?page={{ p }}{% if current_category %}&category={{ current_category }}{% endif %}">{{ p }}</a>
+        {% endif %}
+        {% endfor %}
+
+        {% if current_page < total_pages %}
+        <a href="?page={{ current_page + 1 }}{% if current_category %}&category={{ current_category }}{% endif %}">下一页</a>
+        {% else %}
+        <span class="disabled">下一页</span>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="empty-state">
+        <div class="icon">📝</div>
+        <p>暂无时间线记录</p>
+        <a href="/" class="btn btn-primary btn-sm" style="margin-top: 12px;">创建第一条记录</a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- 编辑记录模态框 -->
+<div class="modal-overlay" id="edit-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>编辑时间线记录</h3>
+            <button class="modal-close" onclick="closeModal('edit-modal')">&times;</button>
+        </div>
+        <form id="edit-form">
+            <input type="hidden" id="edit-record-id">
+            <div class="form-row">
+                <div class="form-group">
+                    <label>事件时间</label>
+                    <input type="datetime-local" id="edit-event-time" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label>分类</label>
+                    <select id="edit-category" class="form-control">
+                        <option value="general">通用</option>
+                        <option value="health">健康</option>
+                        <option value="work">工作</option>
+                        <option value="life">生活</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>事件描述</label>
+                <input type="text" id="edit-description" class="form-control">
+            </div>
+            <div class="form-group">
+                <label>关键指标</label>
+                <input type="text" id="edit-metrics" class="form-control" placeholder="如：体温38.5度, 血压120/80">
+            </div>
+        </form>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('edit-modal')">取消</button>
+            <button class="btn btn-primary" onclick="saveEdit()">保存</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function filterByCategory(category) {
+        window.location.href = '/timeline?category=' + category;
+    }
+
+    function editRecord(recordId) {
+        fetch(`/api/timeline/${recordId}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    const r = data.data;
+                    document.getElementById('edit-record-id').value = r.id;
+                    document.getElementById('edit-event-time').value = formatDateTimeLocal(r.event_time);
+                    document.getElementById('edit-description').value = r.event_description;
+                    document.getElementById('edit-metrics').value = r.key_metrics || '';
+                    document.getElementById('edit-category').value = r.category || 'general';
+                    openModal('edit-modal');
+                }
+            });
+    }
+
+    function saveEdit() {
+        const recordId = document.getElementById('edit-record-id').value;
+        const formData = new FormData();
+        formData.append('event_time', document.getElementById('edit-event-time').value.replace('T', ' ') + ':00');
+        formData.append('event_description', document.getElementById('edit-description').value);
+        formData.append('key_metrics', document.getElementById('edit-metrics').value);
+        formData.append('category', document.getElementById('edit-category').value);
+
+        fetch(`/api/timeline/${recordId}`, {
+            method: 'PUT',
+            body: formData
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                showAlert('更新成功', 'success');
+                closeModal('edit-modal');
+                setTimeout(() => location.reload(), 500);
+            } else {
+                showAlert('更新失败: ' + data.error, 'error');
+            }
+        });
+    }
+
+    function deleteRecord(recordId) {
+        if (!confirm('确定要删除这条记录吗？此操作不可恢复。')) return;
+
+        fetch(`/api/timeline/${recordId}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('已删除', 'success');
+                    setTimeout(() => location.reload(), 500);
+                } else {
+                    showAlert('删除失败: ' + data.error, 'error');
+                }
+            });
+    }
+
+    function openModal(id) {
+        document.getElementById(id).classList.add('active');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+        overlay.addEventListener('click', e => {
+            if (e.target === overlay) {
+                overlay.classList.remove('active');
+            }
+        });
+    });
+</script>
+{% endblock %}
