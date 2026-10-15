@@ -58,32 +58,21 @@ jobs:
           cache-to: type=gha,mode=max
 
       # 登录阿里云 ACR 并推送镜像
+      # 直接复用 metadata 生成的 GHCR 标签列表逐条镜像到 ACR：
+      # 避免手工推导标签与 metadata 不一致（semver 会剥掉 v 前缀），也消除跨零点日期差。
       - name: Push to Alibaba Cloud ACR
         run: |
-          set -e
+          set -euo pipefail
           echo "${ALIYUN_ACR_PASSWORD}" | docker login "${ALIYUN_ACR_REGISTRY}" -u "${ALIYUN_ACR_USERNAME}" --password-stdin
-          GHCR_IMAGE="ghcr.io/${{ github.repository_owner }}/memoremind-backend"
           ACR_IMAGE="${ALIYUN_ACR_REGISTRY}/${ALIYUN_ACR_NAMESPACE}/<LEGACY_ACR_REPO>"
-          if [ "${GITHUB_REF}" = "refs/heads/main" ]; then
-            # main 分支：推 main（滚动）+ 日期-SHA（可追溯）
-            SHORT_SHA="${GITHUB_SHA::7}"
-            DATE_TAG=$(date -u +%Y%m%d)
-            DATED_TAG="${DATE_TAG}-${SHORT_SHA}"
-            docker pull "${GHCR_IMAGE}:${DATED_TAG}"
-            docker tag "${GHCR_IMAGE}:${DATED_TAG}" "${ACR_IMAGE}:${DATED_TAG}"
-            docker push "${ACR_IMAGE}:${DATED_TAG}"
-            docker tag "${GHCR_IMAGE}:${DATED_TAG}" "${ACR_IMAGE}:main"
-            docker push "${ACR_IMAGE}:main"
-            echo "Pushed ${ACR_IMAGE}:${DATED_TAG} and :main"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-            docker pull "${GHCR_IMAGE}:${TAG}"
-            docker tag "${GHCR_IMAGE}:${TAG}" "${ACR_IMAGE}:${TAG}"
-            docker push "${ACR_IMAGE}:${TAG}"
-            docker tag "${GHCR_IMAGE}:${TAG}" "${ACR_IMAGE}:latest"
-            docker push "${ACR_IMAGE}:latest"
-            echo "Pushed ${ACR_IMAGE}:${TAG} and :latest"
-          fi
+          echo "${{ steps.meta.outputs.tags }}" | while read -r GHCR_REF; do
+            [ -z "$GHCR_REF" ] && continue
+            TAG_ONLY="${GHCR_REF##*:}"
+            docker pull "$GHCR_REF"
+            docker tag "$GHCR_REF" "${ACR_IMAGE}:${TAG_ONLY}"
+            docker push "${ACR_IMAGE}:${TAG_ONLY}"
+            echo "Pushed ${ACR_IMAGE}:${TAG_ONLY}"
+          done
         env:
           ALIYUN_ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
           ALIYUN_ACR_NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
