@@ -43,10 +43,18 @@ android {
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
                 storeType = keystoreProperties["storeType"] as String
-                // 显式开启 v2/v3 签名方案：v2 为 Android 7+ 强制要求，v3 支持密钥轮换，适配 Android 16
+                // 显式启用 v1/v2/v3 签名：v2 为 Android 7.0+(API24) 强制要求，v3 支持密钥轮换（适配 Android 16）；
+                // targetSdk 36 的 APK 若仅含 v1 签名会被安装器拒绝（"安装包没有签名文件"）。
+                enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
             }
+        }
+        // CI 无 release 密钥时回退到 debug 签名，必须同样启用 v2，否则 Android 11+ 拒绝安装。
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 

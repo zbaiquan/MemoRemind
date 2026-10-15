@@ -16,7 +16,7 @@
 
 **两套方案现状**：
 
-- 当前 CI 兜底方案（rc7 之前一直在用）：CI 没配 Secrets 时，Gradle 自动用 debug 证书签名。该证书每次 CI 运行都是全新随机生成的，所以每次的包签名都不一样，安卓判定为「不同开发者的应用」，拒绝覆盖安装。
+- 当前 CI 兜底方案（rc7 及之前在用）：CI 没配齐 Secrets 时，工作流现场用 keytool 生成一份**一次性临时自签名 keystore**。该证书每次 CI 运行都是全新随机生成的，所以每次的包签名都不一样，安卓判定为「不同开发者的应用」，拒绝覆盖安装。
 - 本次配置目标：本地生成一份固定 JKS，上传到 GitHub Secrets，CI 每次都用这同一份 JKS 签名，签名永远一致，可覆盖升级。
 
 > [!CAUTION]
@@ -165,7 +165,7 @@ cat keystore.b64.txt
 
 > ⚠️【重点】GitHub Secrets 的输入框**不回显明文，保存后永远无法再次查看**。粘贴前确保本地已备份原值（JKS 文件 + 密码记录在手，Base64 随时可以重新生成）。
 >
-> ⚠️【重点】Secret **名称大小写必须完全一致**。如果写错（例如 `Keystore_Base64`），CI 读不到值，不会报错，而是**静默回退到兜底 debug 签名**，打出来的包依然无法覆盖升级——这是最隐蔽的坑。
+> ⚠️【重点】Secret **名称大小写必须完全一致**。如果写错（例如 `Keystore_Base64`），CI 读不到值，不会报错，而是**静默回退到兜底临时自签名**，打出来的包依然无法覆盖升级——这是最隐蔽的坑。
 >
 > ⚠️【重点】本项目的 4 个签名 Secret 配置在 **仓库级 Secrets** 即可（不是 Environment，不是 Dependabot，不是 Codespaces）。注意区分：阿里云镜像仓库的 Secret 才需要挂在「阿里云Docker镜像仓库」Environment 下，签名 Secret 不要挂错位置。
 
@@ -177,27 +177,27 @@ cat keystore.b64.txt
 
 **第 1 步 · CI 注入 JKS（Setup release signing 步骤）**
 
-CI 运行时先判断 `secrets.KEYSTORE_BASE64` 是否存在：
+CI 运行时先判断 4 个 Secret 是否**全部**配置（`KEYSTORE_BASE64` / `KEY_ALIAS` / `KEY_PASSWORD` / `STORE_PASSWORD` 缺一不可）：
 
-- **存在** → 执行 `base64 -d` 还原出 `android/app/upload-keystore.jks`，并生成 `android/key.properties`（内容含 alias、两个密码、storeFile 路径、storeType=jks），日志输出 `Using release keystore (release-signed APK)`；
-- **不存在** → 什么都不生成，日志输出 `KEYSTORE_BASE64 not set, falling back to debug signing`，自动回退到兜底方案。
+- **4 个全部存在** → 执行 `base64 -d` 还原出 `android/app/upload-keystore.jks`，并生成 `android/key.properties`（内容含 alias、两个密码、storeFile 路径、storeType=jks），日志输出 `Using configured release keystore (release-signed APK)`；
+- **任一缺失** → CI 现场执行 `keytool -genkeypair` 生成一次性临时自签名 keystore（别名 `memoremind-ci`），日志输出 `Release signing secrets not fully set, generating temporary self-signed keystore`，自动回退到兜底方案。
 
 **第 2 步 · Gradle 选择签名配置（build.gradle.kts）**
 
-- `android/key.properties` 文件存在 → 创建 `release` 签名配置，用固定 JKS 签名（已显式开启 v2 + v3 签名方案）；
-- 文件不存在 → release 构建回退用 `debug` 签名配置，即 AGP 在 CI 机器上现场随机生成的临时 debug 证书（每次构建都不同）。
+- `android/key.properties` 文件存在（无论来自固定 JKS 还是临时自签名）→ 创建 `release` 签名配置完成签名，已显式启用 v1 + v2 + v3 签名方案；
+- CI 两条路径都会生成该文件，因此 release 包一定带有有效签名块，不会再出现「安装包没有签名文件」的错误。
 
 **第 3 步 · 触发方式不变**
 
 打 `v*` 格式 tag 推送即触发构建，版本号逻辑与之前一致（versionName 取 tag，versionCode = 基数 + run_number 自动递增）。
 
-**第 4 步 · 构建后自动校验（Verify APK signature scheme 步骤）**
+**第 4 步 · 构建后自动校验（Verify APK signature 步骤）**
 
-CI 调用 Android SDK 自带 `apksigner verify --verbose --print-certs` 输出 v2/v3 签名验证结果和证书 SHA-256 指纹；**v2 校验不通过则构建直接失败**（Android 7.0+ 含 Android 16 强制要求 v2 及以上）。日志中的证书指纹可与本地 JKS 指纹比对，确认用的是固定 JKS。
+CI 调用 Android SDK 自带 `apksigner verify --verbose --print-certs` 输出 v1/v2/v3 签名验证结果和证书 SHA-256 指纹；**v2 校验不通过则构建直接失败**（Android 7.0+ 含 Android 16 强制要求 v2 及以上）。日志中的证书指纹可与本地 JKS 指纹比对，确认用的是固定 JKS。
 
 > ⚠️【重点】**判断 CI 是否成功读取了固定 JKS（而非走兜底）的两个方法**：
-> 1. 打开 Actions 运行日志，展开 **Setup release signing** 步骤：看到 `Using release keystore (release-signed APK)` 即固定签名成功；看到 `falling back to debug signing` 说明 Secrets 没读到（检查名称大小写）。
-> 2. 展开 **Verify APK signature scheme** 步骤，复制输出中的 `SHA-256 digest`，与本地执行 `keytool -list -v -keystore memoremind.jks` 输出的 SHA256 指纹对比，**一致即证明是同一证书**。
+> 1. 打开 Actions 运行日志，展开 **Setup release signing** 步骤：看到 `Using configured release keystore (release-signed APK)` 即固定签名成功；看到 `generating temporary self-signed keystore` 说明 Secrets 没配齐（检查 4 个名称大小写）。
+> 2. 展开 **Verify APK signature** 步骤，复制输出中的 `SHA-256 digest`，与本地执行 `keytool -list -v -keystore memoremind.jks` 输出的 SHA256 指纹对比，**一致即证明是同一证书**。
 
 ---
 
@@ -242,14 +242,14 @@ keytool -list -v -keystore memoremind.jks -alias memoremind
 期望 apksigner 输出：
 
 ```text
-Verified using v1 scheme (JAR signing): false
+Verified using v1 scheme (JAR signing): true
 Verified using v2 scheme (APK Signature Scheme v2): true
 Verified using v3 scheme (APK Signature Scheme v3): true
 ```
 
-> ⚠️【重点】**v2 必须为 true**——这是 Android 7.0+（含 Android 16）允许安装的硬性条件；v1=false 属正常（本项目 minSdk=24，不需要 v1）；v3=true 为增强项（支持密钥轮换，本项目已在 Gradle 中显式开启）。同时核对 apksigner 打印的证书 SHA-256 指纹与本地 JKS 指纹**完全一致**。
+> ⚠️【重点】**v2 必须为 true**——这是 Android 7.0+（含 Android 16）允许安装的硬性条件；本项目已在 Gradle 中显式启用 v1 + v2 + v3，所以正式包三项都应输出 true（v1 兼容老设备，v3 支持密钥轮换）。同时核对 apksigner 打印的证书 SHA-256 指纹与本地 JKS 指纹**完全一致**。
 >
-> ⚠️【重点】**覆盖安装验证**：手机上先装着旧的 debug 签名包时，新包因证书不同会提示签名冲突，**这是最后一次需要卸载重装**。卸载旧包装上新包后，之后所有用同一 JKS 签名的版本都可直接覆盖升级。
+> ⚠️【重点】**覆盖安装验证**：手机上先装着旧的临时自签名包时，新包因证书不同会提示签名冲突，**这是最后一次需要卸载重装**。卸载旧包装上新包后，之后所有用同一 JKS 签名的版本都可直接覆盖升级。
 
 ---
 
@@ -257,7 +257,7 @@ Verified using v3 scheme (APK Signature Scheme v3): true
 
 | 方案 | 签名来源 | 升级能力 | 适用场景 |
 | ---- | ---- | ---- | ---- |
-| CI 临时自签名（兜底，rc7 及之前的方案） | CI 每次运行时由 AGP 现场生成全新 debug 证书 | 每次包签名都不一样，**无法覆盖安装，必须卸载重装** | 短期测试、验证 Android 16 安装问题 |
+| CI 临时自签名（兜底，rc7 及之前的方案） | CI 每次运行时现场用 keytool 生成一次性自签名证书（别名 memoremind-ci） | 每次包签名都不一样，**无法覆盖安装，必须卸载重装** | 短期测试、验证 Android 16 安装问题 |
 | 固定 JKS 正式签名（本次配置目标） | 开发者本地一次性生成、固定不变的 `memoremind.jks` | 同包名**可直接覆盖升级**，证书指纹永久一致 | 长期内测、正式版本迭代 |
 
 ---
@@ -270,11 +270,11 @@ Verified using v3 scheme (APK Signature Scheme v3): true
 > [!CAUTION]
 > ⚠️ **风险 2：密码不要使用简单弱密码**（如 123456、admin 之类），妥善保管，不要发给任何人，不要写进任何会入库的文件。
 
-⚠️ **风险 3：Secret 名称大小写不能写错**。写错不会报错，CI 会静默进入兜底 debug 签名模式——表现为「构建成功但 APK 装不上」。排查方法见第 6 节的日志判断法。
+⚠️ **风险 3：Secret 名称大小写不能写错（4 个缺一不可）**。写错或漏配不会报错，CI 会静默进入兜底临时自签名模式——表现为「构建成功但 APK 装不上/无法覆盖」。排查方法见第 6 节的日志判断法。
 
 ⚠️ **风险 4：Base64 字符串不能带换行/空格**，否则 CI 端 `base64 -d` 解码失败，`flutter build apk` 直接报错中断。若 CI 在 Setup release signing 步骤报错，优先怀疑这一点。
 
-⚠️ **风险 5：一旦切换到固定 JKS，旧证书签名的 APK 无法覆盖升级**（含所有 debug 签名的历史包）。切换当次需要全量卸载旧包，只此一次。
+⚠️ **风险 5：一旦切换到固定 JKS，旧证书签名的 APK 无法覆盖升级**（含所有临时自签名/debug 签名的历史包）。切换当次需要全量卸载旧包，只此一次。
 
 ⚠️ **风险 6：后续若上架 Google Play，会涉及 Play App Signing 托管签名机制**（Google 持有最终分发签名，本地 JKS 变为「上传密钥」），与本方案不是同一个东西，届时单独处理，不影响当前局域网/直链分发场景。
 
