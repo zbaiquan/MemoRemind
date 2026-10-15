@@ -104,6 +104,13 @@ A：跨境上传超时或失败，属预期。Gitee 仅作加速镜像，以 Git
 **Q: 构建成功但 APK 是 debug 签名？**
 A：未配置 `KEYSTORE_BASE64` 等密钥。配置后重新打 tag。
 
+**Q: 安装 APK 提示"解析失败：安装包没有签名文件"？**
+A：APK 缺少有效的签名块（通常是 v2/v3 签名），Android 7.0+ 拒绝安装。
+- **根因**：CI 中未配置 release 签名密钥，且 debug 签名在 AGP 9.x + targetSdk 36 下未生成 v2 签名。
+- **已修复**：CI 工作流在无 release 密钥时会自动生成一次性自签名 keystore，并显式启用 v1/v2/v3 签名。
+- **建议**：在 GitHub Secrets 中配置正式的 release 签名密钥（`KEYSTORE_BASE64`、`KEY_ALIAS`、`KEY_PASSWORD`、`STORE_PASSWORD`），避免使用自签名证书。
+- **注意**：自签名证书的 APK 无法覆盖安装由其他证书签名的同包名应用（签名不一致），需先卸载旧版。
+
 **Q: 如何删除测试 tag？**
 ```bash
 git tag -d v1.0.3-rc1
