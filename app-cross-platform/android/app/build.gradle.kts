@@ -43,6 +43,9 @@ android {
                 storeFile = file(keystoreProperties["storeFile"] as String)
                 storePassword = keystoreProperties["storePassword"] as String
                 storeType = keystoreProperties["storeType"] as String
+                // 显式开启 v2/v3 签名方案：v2 为 Android 7+ 强制要求，v3 支持密钥轮换，适配 Android 16
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

@@ -63,6 +63,8 @@ git push gitee v1.0.3
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("app-cross-platform\android\app\upload-keystore.jks"))
 ```
 
+> 完整的 JKS 生成、Secrets 配置、签名校验与风险清单见 [android-signing-jks.md](android-signing-jks.md)。
+
 ## 发新版本（自己操作）
 
 1. main 已合并并推送双远程。

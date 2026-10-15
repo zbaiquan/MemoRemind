@@ -107,6 +107,18 @@ jobs:
             || { echo "::error::APK versionName 与预期不符（期望 $VERSION_NAME）"; exit 1; }
           echo "APK 版本校验通过: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
 
+      # 校验 APK 签名方案：v2 必须通过（Android 7+ 强制，含 Android 16）；同时输出证书指纹，
+      # 可与本地 keytool -list -v 的 SHA-256 对比，确认是否用了固定 jks 而非兜底 debug 签名。
+      - name: Verify APK signature scheme
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
+          echo "$OUT"
+          echo "$OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" \
+            || { echo "::error::APK v2 签名校验未通过"; exit 1; }
+          echo "APK 签名校验通过（v2）"
+
       - name: Prepare release assets
         run: |
           APK_DIR=build/app/outputs/flutter-apk
