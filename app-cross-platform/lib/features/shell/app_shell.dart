@@ -27,7 +27,11 @@ class _AppShellState extends ConsumerState<AppShell> {
   Future<void> _checkUpdateOnStartup() async {
     final release = await ref.read(updateProvider.notifier).checkOnStartup();
     if (release == null || !mounted) return;
-    await UpdateDialog.show(context, release);
+    await UpdateDialog.show(
+      context,
+      release,
+      forced: ref.read(updateProvider).forced,
+    );
   }
 
   void _onTap(int index) {

@@ -135,6 +135,7 @@ docker compose -f docker/docker-compose.standalone.ci.yml up -d
 - 首次启动时 FastAPI 自动创建表（SQLAlchemy `create_all`）
 - 如需手动初始化，执行 `sql/init.sql`
 - 用户表字段迁移执行 `sql/migration_v2_user_config.sql`
+- App 更新策略键值迁移执行 `sql/migration_v3_app_update.sql`（可选，全部留空即不做任何强制）
 
 ## 管理员初始化
 

@@ -187,6 +187,55 @@
 </div>
 
 <div class="card">
+    <div class="card-title"><span class="icon">⬆️</span> App 更新策略</div>
+    <p style="color: #888; font-size: 13px; margin-bottom: 16px;">
+        控制安卓客户端的更新提醒与强制更新。全部留空即「不做任何强制」，只有显式填写「最低支持版本」
+        并勾选强制开关后才会强制更新。客户端冷启动读取，接口不可用时静默跳过。
+    </p>
+    <form id="app-update-form">
+        <input type="hidden" name="_scope" value="platform">
+        <div class="form-row">
+            <div class="form-group">
+                <label>最新版本号</label>
+                <input type="text" name="app_latest_version" class="form-control"
+                       value="{{ configs.app_latest_version }}" placeholder="留空则客户端读 GitHub Release">
+            </div>
+            <div class="form-group">
+                <label>最低支持版本</label>
+                <input type="text" name="app_min_support_version" class="form-control"
+                       value="{{ configs.app_min_support_version }}" placeholder="留空=不强制，如 1.0.5">
+            </div>
+        </div>
+        <div class="form-group">
+            <label>更新标题</label>
+            <input type="text" name="app_update_title" class="form-control"
+                   value="{{ configs.app_update_title }}" placeholder="留空则用 GitHub Release 名称">
+        </div>
+        <div class="form-group">
+            <label>更新说明</label>
+            <textarea name="app_update_content" class="form-control" rows="3"
+                      placeholder="留空则用 GitHub Release 正文">{{ configs.app_update_content }}</textarea>
+        </div>
+        <div class="form-group">
+            <label>APK 下载地址</label>
+            <input type="text" name="app_update_url" class="form-control"
+                   value="{{ configs.app_update_url }}" placeholder="留空则用 GitHub Release 的 APK 资产">
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="hidden" name="app_force_update" value="0">
+                <input type="checkbox" name="app_force_update" value="1"
+                       {% if configs.app_force_update == '1' %}checked{% endif %}>
+                启用强制更新（低于「最低支持版本」的客户端必须更新后才能继续使用）
+            </label>
+        </div>
+        <div style="text-align: right;">
+            <button type="button" class="btn btn-primary" onclick="saveConfig('app-update-form', this)">保存</button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
     <div class="card-title"><span class="icon">ℹ️</span> 配置说明</div>
     <div style="font-size: 13px; color: #666; line-height: 1.8;">
         <p><strong>豆包 API 获取方式：</strong></p>

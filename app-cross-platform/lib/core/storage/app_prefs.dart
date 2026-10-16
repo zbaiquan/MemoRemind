@@ -16,6 +16,7 @@ class AppPrefs {
   static const _kUpdateSkipVersion = 'update_skip_version';
   static const _kUpdateNoRemind = 'update_no_remind';
   static const _kUpdateLastCheck = 'update_last_check_ms';
+  static const _kUpdateForceBypassDate = 'update_force_bypass_date';
 
   /// 后端地址，统一去掉结尾的斜杠
   String get baseUrl {
@@ -64,6 +65,14 @@ class AppPrefs {
 
   Future<void> setUpdateLastCheckMs(int ms) =>
       _prefs.setInt(_kUpdateLastCheck, ms);
+
+  /// 「临时跳过强制更新」的日期（`yyyy-MM-dd`）；等于今天则本次忽略强制更新。
+  /// 由强制更新弹窗标题连点 7 次手动触发，仅当日有效、跨天自动失效（逃生口）。
+  String? get updateForceBypassDate => _prefs.getString(_kUpdateForceBypassDate);
+
+  Future<void> setUpdateForceBypassDate(String? date) => date == null
+      ? _prefs.remove(_kUpdateForceBypassDate)
+      : _prefs.setString(_kUpdateForceBypassDate, date);
 
   /// 规范化：去掉结尾斜杠；未写协议时默认补 `http://`
   /// （本应用对接用户自建服务，允许运行期填写 IPv6 / 局域网地址）

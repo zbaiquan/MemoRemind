@@ -31,6 +31,18 @@ MemoRemind 后端 REST API 接口清单。
 
 ---
 
+## App 版本更新策略接口（无需登录）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET  | `/api/app/version` | 获取 App 更新策略（免登录只读） |
+
+返回 `data`：`latest_version`、`min_support_version`、`title`、`content`、
+`download_url`、`force_enabled`。数据存 `sys_config` 键值表（见 [database.md](database.md)），
+全部留空即不做任何强制。客户端冷启动调用；接口不可用时客户端静默降级，不影响 App 任何业务。
+
+---
+
 ## 提醒任务接口
 
 | 方法 | 路径 | 说明 |

@@ -19,6 +19,7 @@ from app.routers import (
     timeline_router,
     config_router,
     admin_router,
+    app_update_router,
 )
 
 # 配置日志
@@ -73,6 +74,7 @@ app.include_router(reminder_router)
 app.include_router(timeline_router)
 app.include_router(config_router)
 app.include_router(admin_router)
+app.include_router(app_update_router)
 
 
 # 全局异常处理

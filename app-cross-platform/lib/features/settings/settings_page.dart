@@ -219,7 +219,11 @@ class SettingsPage extends ConsumerWidget {
       );
       return;
     }
-    await UpdateDialog.show(context, release);
+    await UpdateDialog.show(
+      context,
+      release,
+      forced: ref.read(updateProvider).forced,
+    );
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {

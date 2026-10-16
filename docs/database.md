@@ -47,6 +47,9 @@ MemoRemind 数据库表结构说明。
 - `allow_public_registration` / `require_email_verification`：注册开关
 - `smtp_host` / `smtp_port` / `smtp_user` / `smtp_password` / `smtp_from` / `smtp_use_ssl`：SMTP 邮件
 - `webhook_max_retries` / `webhook_retry_interval`：推送重试策略
+- `app_latest_version` / `app_min_support_version` / `app_update_title` / `app_update_content` /
+  `app_update_url` / `app_force_update`：App 更新策略（详见 [app-auto-update.md](app-auto-update.md)）；
+  全部留空即「不做任何强制」，只有显式配置最低支持版本并开启 `app_force_update` 才强制更新
 
 ## reminder_tasks 提醒任务表
 

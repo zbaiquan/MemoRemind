@@ -1,21 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/providers.dart';
 import 'update_controller.dart';
 import 'update_service.dart';
 
 /// 应用内更新弹窗：展示新版本与发布说明，支持「稍后 / 跳过此版本 / 立即更新」，
 /// 并内联显示下载进度与失败重试。
+///
+/// 强制更新模式（[forced] = true）：弹窗不可关闭（点遮罩 / 返回键均无效），
+/// 无「稍后 / 跳过此版本」按钮，仅保留「去下载」。为避免误配锁死 App，
+/// 隐藏逃生口：连续点击标题 7 次可临时跳过（当日有效，隔天自动恢复强制）。
 class UpdateDialog extends ConsumerStatefulWidget {
-  const UpdateDialog({super.key, required this.release});
+  const UpdateDialog({super.key, required this.release, this.forced = false});
 
   final AppRelease release;
+  final bool forced;
 
-  static Future<void> show(BuildContext context, AppRelease release) {
+  static Future<void> show(
+    BuildContext context,
+    AppRelease release, {
+    bool forced = false,
+  }) {
     return showDialog<void>(
       context: context,
-      barrierDismissible: true,
-      builder: (_) => UpdateDialog(release: release),
+      barrierDismissible: !forced,
+      builder: (_) => UpdateDialog(release: release, forced: forced),
     );
   }
 
@@ -26,19 +36,52 @@ class UpdateDialog extends ConsumerStatefulWidget {
 class _UpdateDialogState extends ConsumerState<UpdateDialog> {
   bool _noRemind = false;
 
+  /// 强制模式下标题被连点的次数（达到 [_bypassTapCount] 触发当日逃生口）
+  int _titleTaps = 0;
+  static const _bypassTapCount = 7;
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(updateProvider);
     final phase = state.phase;
 
-    return AlertDialog(
-      title: Text('发现新版本 ${widget.release.tagName}'),
-      content: SizedBox(
-        width: 360,
-        child: _content(state),
+    return PopScope(
+      // 强制模式禁止返回键关闭弹窗
+      canPop: !widget.forced,
+      child: AlertDialog(
+        title: _buildTitle(),
+        content: SizedBox(
+          width: 360,
+          child: _content(state),
+        ),
+        actions: _actions(phase),
       ),
-      actions: _actions(phase),
     );
+  }
+
+  Widget _buildTitle() {
+    // 后端策略的 title 优先，为空则回退默认标题
+    final custom = widget.release.title?.trim() ?? '';
+    final text = Text(
+      custom.isEmpty ? '发现新版本 ${widget.release.tagName}' : custom,
+    );
+    if (!widget.forced) return text;
+    // 逃生口：连点标题 7 次临时跳过强制更新
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _onTitleTap,
+      child: text,
+    );
+  }
+
+  void _onTitleTap() {
+    _titleTaps++;
+    if (_titleTaps >= _bypassTapCount) {
+      ref
+          .read(appPrefsProvider)
+          .setUpdateForceBypassDate(UpdateController.todayKey());
+      if (mounted) Navigator.of(context).pop();
+    }
   }
 
   Widget _content(UpdateState state) {
@@ -98,19 +141,57 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
             ),
           ),
         ),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          dense: true,
-          controlAffinity: ListTileControlAffinity.leading,
-          value: _noRemind,
-          title: const Text('不再提醒更新'),
-          onChanged: (v) => setState(() => _noRemind = v ?? false),
-        ),
+        // 强制模式下不提供「不再提醒」选项
+        if (!widget.forced)
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _noRemind,
+            title: const Text('不再提醒更新'),
+            onChanged: (v) => setState(() => _noRemind = v ?? false),
+          ),
       ],
     );
   }
 
   List<Widget> _actions(UpdatePhase phase) {
+    if (widget.forced) return _forcedActions(phase);
+    return _normalActions(phase);
+  }
+
+  /// 强制更新按钮：仅「去下载 / 重试 / 取消下载」，永不出现关闭类按钮
+  List<Widget> _forcedActions(UpdatePhase phase) {
+    switch (phase) {
+      case UpdatePhase.downloading:
+        return [
+          TextButton(
+            onPressed: () async {
+              await ref.read(updateProvider.notifier).cancelDownload();
+            },
+            child: const Text('取消下载'),
+          ),
+        ];
+      case UpdatePhase.installing:
+        return const [];
+      case UpdatePhase.failed:
+        return [
+          FilledButton(
+            onPressed: () => ref.read(updateProvider.notifier).startDownload(),
+            child: const Text('重试'),
+          ),
+        ];
+      default:
+        return [
+          FilledButton(
+            onPressed: () => ref.read(updateProvider.notifier).startDownload(),
+            child: const Text('去下载'),
+          ),
+        ];
+    }
+  }
+
+  List<Widget> _normalActions(UpdatePhase phase) {
     switch (phase) {
       case UpdatePhase.downloading:
         return [

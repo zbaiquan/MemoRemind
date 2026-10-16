@@ -30,6 +30,12 @@ class AppConfig {
   /// 检查更新的请求超时（毫秒）——超时即静默跳过，不阻塞主业务
   static const int updateCheckTimeoutMs = 8000;
 
+  /// 后端「更新策略」接口路径（免登录只读，数据存 sys_config 键值表）
+  static const String updatePolicyPath = '/api/app/version';
+
+  /// 策略接口超时（毫秒）——仅用于强制更新策略探测，超时即静默放弃该源
+  static const int updatePolicyTimeoutMs = 4000;
+
   /// 启动时自动检查更新的最小间隔（避免每次冷启动都请求 GitHub）
   static const Duration autoUpdateCheckInterval = Duration(hours: 24);
 }
