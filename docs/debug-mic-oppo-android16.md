@@ -1,13 +1,77 @@
 # OPPO Android 16 语音输入「麦克风权限失败」真机调试指南
 
-> 适用分支：`debug/mic-permission-oppo`
+> 适用分支：`debug/mic-permission-oppo`（已合并至 main，v1.0.6 起 release 包自带诊断日志）
 > 设备：OPPO 国行（ColorOS / Android 16，API 36）
 > 现象：App 内点语音输入按钮 → 系统弹出麦克风权限 → 选「单次授权」→ App 提示无法使用语音识别
 > 目标：用真机 + adb 定位到底是**权限问题**还是**系统语音识别服务缺失**，为后续修复方案提供证据
 
 ---
 
-## 1. 先建立正确认知：这可能根本不是权限问题
+## 0. 已确诊结论（2026-10-16）
+
+**根因 B 已实锤**，不需要再走完整四步诊断。
+
+你在 v1.0.6 上截图看到的错误：
+
+```
+PlatformException(recognizerNotAvailable, Speech recognition not available on this device)
+```
+
+这是 Android 系统直接返回的错误码，含义为：
+- **系统没有可被三方 App 调用的语音识别服务**
+- 与麦克风权限**完全无关**（你截图时已授权）
+- 国行 ColorOS 的已知限制（Google 识别服务缺失 + 小布不开放）
+
+**后续方向**：不再尝试修复系统识别方案，直接切换到替代方案（见《voice-asr-solution.md》）。
+
+---
+
+## 1. 如果你仍需要采集日志（可选）
+
+以下场景才需要继续看本文档：
+- 你想验证其他 Android 设备/模拟器上 `speech_to_text` 是否可用
+- 你想给 issue/社区提供诊断证据
+- 你想确认 ColorOS 的某个后续版本是否开放了 RecognitionService
+
+否则，请直接跳到《voice-asr-solution.md》选择替代方案。
+
+### 1.1 三种日志提供方式（按简易程度排序）
+
+**方式一：截图（最推荐，已够用）**
+
+直接截取 App 内 SnackBar 的错误提示。截图已包含完整诊断信息（如你本次提供的 `PlatformException(recognizerNotAvailable, ...)`），通常不需要进一步抓 logcat。
+
+**方式二：logcat 导出（需要 ADB）**
+
+1. 电脑安装 Android SDK platform-tools（含 `adb` 命令）
+2. 手机开启开发者模式 → USB 调试（或无线调试）
+3. 执行：
+   ```powershell
+   adb logcat -c
+   adb logcat | Select-String "ASR|flutter|RecognitionService"
+   ```
+4. 手机上复现问题（点麦克风 → 授权）
+5. 把终端输出复制粘贴发给我，或导出文件：
+   ```powershell
+   adb logcat -d > asr-debug.log
+   ```
+
+**方式三：ADB 系统诊断命令（最详细）**
+
+```powershell
+# 查系统是否有语音识别服务
+adb shell pm query-services -a android.speech.RecognitionService --components
+
+# 查权限状态
+adb shell dumpsys package com.zbaiquan.memoremind | Select-String "RECORD_AUDIO"
+adb shell appops get com.zbaiquan.memoremind RECORD_AUDIO
+```
+
+> **⚠️ 当前情况下不需要执行方式二/三**：你的截图已给出 `recognizerNotAvailable` 错误码，这是系统级 API 的明确返回，等同于 logcat 中的 `Speech recognition not available` 日志。继续采集日志不会得到更多信息。
+
+---
+
+## 2. 原调试流程（保留，供参考）
 
 App 用的 `speech_to_text` 插件原理是调用 **Android 系统自带的语音识别服务（RecognitionService）**，插件初始化 `initialize()` 返回 false 有**两类完全不同**的根因：
 
