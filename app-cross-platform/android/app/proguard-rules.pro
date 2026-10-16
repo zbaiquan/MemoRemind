@@ -9,6 +9,9 @@
 # speech_to_text（系统语音识别）
 -keep class com.csdcorp.speech_to_text.** { *; }
 
+# ota_update（应用内更新：下载 APK 并触发系统安装）
+-keep class sk.fourq.otaupdate.** { *; }
+
 # AndroidX / 反射相关
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
 -dontwarn androidx.**
