@@ -44,27 +44,42 @@ class _ComposePageState extends ConsumerState<ComposePage> {
     if (!ok) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('无法使用语音识别，请检查麦克风权限或改用文字输入')),
+          SnackBar(
+            content: Text(
+              '无法使用语音识别：${_speech.lastFailureReason ?? '未知原因'}，'
+              '可改用文字输入（详细日志见 logcat 过滤 [ASR]）',
+            ),
+            duration: const Duration(seconds: 5),
+          ),
         );
       }
       return;
     }
 
     setState(() => _listening = true);
-    await _speech.start(
-      onResult: (text, isFinal) {
-        if (!mounted) return;
-        setState(() {
-          _text.value = TextEditingValue(
-            text: text,
-            selection: TextSelection.fromPosition(
-              TextPosition(offset: text.length),
-            ),
-          );
-          if (isFinal) _listening = false;
-        });
-      },
-    );
+    try {
+      await _speech.start(
+        onResult: (text, isFinal) {
+          if (!mounted) return;
+          setState(() {
+            _text.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.fromPosition(
+                TextPosition(offset: text.length),
+              ),
+            );
+            if (isFinal) _listening = false;
+          });
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() => _listening = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('启动语音监听失败: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _parse() async {
