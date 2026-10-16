@@ -17,7 +17,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   # 路由
   go_router: ^14.6.2
-  # 网络
+  # 网络（含 ASR 模型下载）
   dio: ^5.7.0
   # 非敏感本地偏好
   shared_preferences: ^2.3.3
@@ -25,10 +25,10 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   # 系统语音识别（端上 ASR，引擎可选）
   speech_to_text: ^7.5.0
-  # 端侧离线语音识别（sherpa-onnx CTC 中文模型，默认引擎）
-  sherpa_onnx: ^1.13.8
-  # 麦克风 PCM 音频流采集（供 sherpa-onnx 使用）
-  record: ^7.1.2
+  # 端侧离线 ASR 原生 Runtime（onnxruntime + sherpa-onnx .so，模型不内置 APK）
+  # Dart 侧不再直接调用其绑定，ASR 推理下沉到 Android 原生层（见 android/.../asr/NativeAsrService.kt）
+  # 版本固定 1.13.8：需与 build.gradle.kts 中 downloadSherpaOnnxJni 下载的 JNI 库版本一致
+  sherpa_onnx: 1.13.8
   # 模型文件落盘目录
   path_provider: ^2.1.6
   # 读取应用安装版本（versionName / versionCode）
@@ -43,7 +43,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-
-  assets:
-    # sherpa-onnx 端侧离线中文识别模型（zipformer2 CTC int8，约 25MB）
-    - assets/asr/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01/

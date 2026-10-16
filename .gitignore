@@ -64,4 +64,7 @@ dist/
 releases/android/*.apk
 releases/android/symbols/
 
+# ASR 模型文件（体积大，上传至 GitHub Release asr-model-v1，由 App 首次启动下载，不入库）
+models/
+
 

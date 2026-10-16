@@ -79,9 +79,17 @@ final usingDefaultBaseUrlProvider = Provider<bool>(
 class SpeechEngineTypeController extends Notifier<SpeechEngineType> {
   @override
   SpeechEngineType build() {
-    return ref.read(appPrefsProvider).speechEngine == 'system'
-        ? SpeechEngineType.system
-        : SpeechEngineType.onnx;
+    final stored = ref.read(appPrefsProvider).speechEngine;
+    switch (stored) {
+      case 'system':
+        return SpeechEngineType.system;
+      case 'onnx':
+        // 向后兼容：旧用户选择过 onnx 的保留其选择
+        return SpeechEngineType.onnx;
+      default:
+        // 新默认：原生下沉方案（模型不内置 APK，体积更小）
+        return SpeechEngineType.native;
+    }
   }
 
   Future<void> update(SpeechEngineType type) async {

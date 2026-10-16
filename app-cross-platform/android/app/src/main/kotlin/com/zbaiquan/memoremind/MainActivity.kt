@@ -1,6 +1,7 @@
 package com.zbaiquan.memoremind
 
 import android.net.Proxy
+import com.zbaiquan.memoremind.asr.NativeAsrService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,9 +11,14 @@ import java.net.URI
 class MainActivity : FlutterActivity() {
 
     private val proxyChannel = "com.zbaiquan.memoremind/proxy"
+    private val asrChannel = "com.zbaiquan.memoremind/asr"
+
+    private lateinit var asrService: NativeAsrService
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // 系统代理通道
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, proxyChannel)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -20,6 +26,42 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        // 原生语音识别通道
+        val asrMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, asrChannel)
+        asrService = NativeAsrService(this, asrMethodChannel)
+        asrMethodChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isModelReady" -> {
+                    val dir = call.argument<String>("modelDir") ?: ""
+                    result.success(asrService.isModelReady(dir))
+                }
+                "ensureAvailable" -> {
+                    val dir = call.argument<String>("modelDir") ?: ""
+                    result.success(asrService.ensureAvailable(dir))
+                }
+                "start" -> {
+                    val dir = call.argument<String>("modelDir") ?: ""
+                    result.success(asrService.start(dir))
+                }
+                "stop" -> {
+                    asrService.stop()
+                    result.success(null)
+                }
+                "cancel" -> {
+                    asrService.cancel()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        if (::asrService.isInitialized) {
+            asrService.release()
+        }
+        super.onDestroy()
     }
 
     /**

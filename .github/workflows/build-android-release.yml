@@ -9,6 +9,10 @@ on:
         description: '自定义 versionName（如 1.0.3-rc6；留空则取 pubspec 版本名）'
         required: false
         default: ''
+      build_native:
+        description: '是否同时构建原生 Android 版（android-native 目录存在时生效）'
+        required: false
+        default: 'true'
 
 permissions:
   contents: write
@@ -20,12 +24,15 @@ env:
   VERSION_CODE_BASE: 10
 
 jobs:
-  build-and-release:
+  # ===================== Flutter 跨平台版构建 =====================
+  build-flutter:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app-cross-platform
-
+    outputs:
+      version_name: ${{ steps.resolve.outputs.version_name }}
+      version_code: ${{ steps.resolve.outputs.version_code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,9 +77,6 @@ jobs:
           EOF
             echo "Using configured release keystore (release-signed APK)"
           else
-            # 兜底：未配置 release 签名密钥时，生成一次性自签名 keystore。
-            # 这样 APK 仍会获得有效的 v2/v3 签名块，可正常安装（证书不被系统信任，用户需手动允许）。
-            # 注意：自签名证书的 APK 无法覆盖安装由其他证书签名的同包名应用（签名不一致）。
             echo "Release signing secrets not fully set, generating temporary self-signed keystore"
             keytool -genkeypair -v \
               -keystore android/app/upload-keystore.jks \
@@ -88,15 +92,13 @@ jobs:
           storePassword=ci-temporary-pass
           storeType=jks
           EOF
-            echo "Generated temporary self-signed keystore (self-signed APK)"
           fi
 
       - name: flutter pub get
         run: flutter pub get
 
-      # 解析本次构建的版本：versionName 支持 RC 后缀，versionCode 自动递增。
-      # versionName 优先级：手动输入 > tag 去 v 前缀（v1.0.3-rc6 → 1.0.3-rc6）> pubspec。
       - name: Resolve app version
+        id: resolve
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
         run: |
@@ -108,6 +110,8 @@ jobs:
             VNAME=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           fi
           VCODE=$(( VERSION_CODE_BASE + ${{ github.run_number }} ))
+          echo "version_name=$VNAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
           echo "VERSION_NAME=$VNAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VCODE" >> "$GITHUB_ENV"
           echo "Resolved: versionName=$VNAME versionCode=$VCODE"
@@ -121,47 +125,161 @@ jobs:
             --obfuscate \
             --split-debug-info=build/debug-info
 
-      # 校验产物清单中的版本与 CI 预期一致，不一致则构建失败
-      - name: Verify APK versionName/versionCode
+      - name: Verify APK version & signature
         run: |
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt | sort -V | tail -1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           APK=build/app/outputs/flutter-apk/app-release.apk
           BADGING=$("$AAPT" dump badging "$APK" | head -1)
           echo "$BADGING"
           echo "$BADGING" | grep -q "versionCode='$VERSION_CODE'" \
-            || { echo "::error::APK versionCode 与预期不符（期望 $VERSION_CODE）"; exit 1; }
+            || { echo "::error::APK versionCode 不符"; exit 1; }
           echo "$BADGING" | grep -q "versionName='$VERSION_NAME'" \
-            || { echo "::error::APK versionName 与预期不符（期望 $VERSION_NAME）"; exit 1; }
-          echo "APK 版本校验通过: versionName=$VERSION_NAME versionCode=$VERSION_CODE"
-
-      # 校验 APK 签名方案：必须包含有效 v2 签名（Android 7.0+ 强制，含 Android 16），
-      # 拦截"无签名/仅 v1 签名"的坏包；同时输出证书指纹，可与本地 keytool -list -v 的
-      # SHA-256 对比，确认是否用了固定 jks 而非兜底临时自签名。
-      - name: Verify APK signature
-        run: |
-          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          APK=build/app/outputs/flutter-apk/app-release.apk
+            || { echo "::error::APK versionName 不符"; exit 1; }
           OUT=$("$APKSIGNER" verify --verbose --print-certs "$APK")
           echo "$OUT"
           echo "$OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" \
-            || { echo "::error::APK v2 签名校验未通过，Android 7.0+ 将拒绝安装"; exit 1; }
-          echo "APK 签名校验通过（含有效 v2 签名）"
+            || { echo "::error::APK v2 签名校验未通过"; exit 1; }
+          echo "Flutter APK 校验通过"
 
-      - name: Prepare release assets
+      - name: Package Flutter assets
         run: |
           APK_DIR=build/app/outputs/flutter-apk
           TAG=${GITHUB_REF_NAME}
-          cp "$APK_DIR/app-release.apk" "$APK_DIR/memoremind-${TAG}-release.apk"
-          (cd "$APK_DIR" && sha256sum "memoremind-${TAG}-release.apk" > SHA256SUMS.txt)
+          cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64.apk"
+          (cd "$APK_DIR" && sha256sum "app-flutter-arm64.apk" > SHA256SUMS-flutter.txt)
           MAP=build/app/outputs/mapping/release/mapping.txt
-          if [ -f "$MAP" ]; then
-            cp "$MAP" "$APK_DIR/mapping-${TAG}.txt"
+          [ -f "$MAP" ] && cp "$MAP" "$APK_DIR/mapping-flutter-${TAG}.txt"
+          [ -d build/debug-info ] && tar -czf "$APK_DIR/debug-symbols-flutter-${TAG}.tar.gz" -C build debug-info
+
+      - name: Upload Flutter APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-apk
+          path: |
+            app-cross-platform/build/app/outputs/flutter-apk/app-flutter-arm64.apk
+            app-cross-platform/build/app/outputs/flutter-apk/SHA256SUMS-flutter.txt
+            app-cross-platform/build/app/outputs/flutter-apk/mapping-flutter-*.txt
+            app-cross-platform/build/app/outputs/flutter-apk/debug-symbols-flutter-*.tar.gz
+
+  # ===================== 原生 Android 版构建（路线2，可选） =====================
+  build-native:
+    # 仅当 app-android-native/ 目录存在且手动未禁用时才构建
+    if: ${{ inputs.build_native != 'false' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app-android-native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check native project exists
+        id: check
+        run: |
+          if [ -f "build.gradle.kts" ] || [ -f "build.gradle" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "原生 Android 工程存在，开始构建"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "app-android-native 工程不存在（仅占位 README），跳过原生版构建"
           fi
-          # Flutter 混淆符号表（--split-debug-info 产物），用于崩溃还原
-          if [ -d build/debug-info ]; then
-            tar -czf "$APK_DIR/debug-symbols-${TAG}.tar.gz" -C build debug-info
+
+      - name: Setup JDK 17
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup release signing (native)
+        if: steps.check.outputs.exists == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > app/upload-keystore.jks
+            cat > key.properties <<EOF
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          storeFile=upload-keystore.jks
+          storePassword=$STORE_PASSWORD
+          storeType=jks
+          EOF
+          else
+            keytool -genkeypair -v -keystore app/upload-keystore.jks -alias memoremind-ci \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass ci-temporary-pass \
+              -keypass ci-temporary-pass -dname "CN=MemoRemind CI, O=MemoRemind, C=CN"
+            cat > key.properties <<EOF
+          keyAlias=memoremind-ci
+          keyPassword=ci-temporary-pass
+          storeFile=upload-keystore.jks
+          storePassword=ci-temporary-pass
+          storeType=jks
+          EOF
           fi
-          ls -lh "$APK_DIR"
+
+      - name: Build native APK (arm64)
+        if: steps.check.outputs.exists == 'true'
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          if [ -n "$INPUT_VERSION_NAME" ]; then
+            VNAME="$INPUT_VERSION_NAME"
+          elif [[ "$GITHUB_REF_NAME" == v* ]]; then
+            VNAME="${GITHUB_REF_NAME#v}"
+          else
+            VNAME="1.0.0"
+          fi
+          VCODE=$(( VERSION_CODE_BASE + ${{ github.run_number }} ))
+          ./gradlew assembleRelease \
+            -PversionName="$VNAME" \
+            -PversionCode="$VCODE" \
+            -Prelease \
+            --no-daemon
+
+      - name: Verify native APK
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          if [ -z "$APK" ]; then echo "::error::未找到原生 APK"; exit 1; fi
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose "$APK" | grep -q "v2.*true" || exit 1
+          cp "$APK" app/build/outputs/apk/release/app-native-android-arm64.apk
+          (cd app/build/outputs/apk/release && sha256sum "app-native-android-arm64.apk" > SHA256SUMS-native.txt)
+
+      - name: Upload native APK artifact
+        if: steps.check.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-apk
+          path: |
+            app-android-native/app/build/outputs/apk/release/app-native-android-arm64.apk
+            app-android-native/app/build/outputs/apk/release/SHA256SUMS-native.txt
+
+  # ===================== 统一发布到 GitHub Release =====================
+  release:
+    needs: [build-flutter]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Flutter artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-apk
+          path: release-assets
+
+      - name: Download native artifacts (if any)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: native-apk
+          path: release-assets
+
+      - name: List release assets
+        run: ls -lh release-assets/
 
       - name: Create GitHub Release & upload assets
         uses: softprops/action-gh-release@v2
@@ -171,62 +289,36 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: false
           files: |
-            app-cross-platform/build/app/outputs/flutter-apk/memoremind-*.apk
-            app-cross-platform/build/app/outputs/flutter-apk/SHA256SUMS.txt
-            app-cross-platform/build/app/outputs/flutter-apk/mapping-*.txt
-            app-cross-platform/build/app/outputs/flutter-apk/debug-symbols-*.tar.gz
+            release-assets/app-flutter-arm64.apk
+            release-assets/SHA256SUMS-flutter.txt
+            release-assets/mapping-flutter-*.txt
+            release-assets/debug-symbols-flutter-*.tar.gz
+            release-assets/app-native-android-arm64.apk
+            release-assets/SHA256SUMS-native.txt
 
-      # 尽力而为：将 APK 同步上传到 Gitee 发行版（国内用户下载更快）。
-      # 因跨境上传可能慢/失败，设置超时 + continue-on-error，不阻塞 GitHub Release。
+      # 尽力而为：同步到 Gitee 发行版
       - name: Upload to Gitee Release (best-effort)
         timeout-minutes: 10
         continue-on-error: true
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
-          if [ -z "$GITEE_TOKEN" ]; then
-            echo "GITEE_TOKEN not set, skipping Gitee upload"
-            exit 0
-          fi
+          [ -z "$GITEE_TOKEN" ] && echo "GITEE_TOKEN not set, skip" && exit 0
           TAG=${GITHUB_REF_NAME}
           OWNER=<OWNER>
           REPO=memo-remind
-          APK_DIR=app-cross-platform/build/app/outputs/flutter-apk
-          APK="$APK_DIR/memoremind-${TAG}-release.apk"
-          SHA="$APK_DIR/SHA256SUMS.txt"
           API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
-          # 创建或获取已有发行版
-          RESP=$(curl -s --connect-timeout 20 --max-time 60 \
-            -X POST "${API}/releases" \
-            -d "access_token=${GITEE_TOKEN}" \
-            -d "tag_name=${TAG}" \
-            -d "name=Android ${TAG}" \
-            -d "body=Android release APK" \
-            -d "target_commitish=main")
+          RESP=$(curl -s --connect-timeout 20 --max-time 60 -X POST "${API}/releases" \
+            -d "access_token=${GITEE_TOKEN}" -d "tag_name=${TAG}" \
+            -d "name=Android ${TAG}" -d "body=Android release" -d "target_commitish=main")
           ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
-          if [ -z "$ID" ]; then
-            RESP=$(curl -s --connect-timeout 20 --max-time 60 \
-              "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}")
-            ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
-          fi
-          if [ -z "$ID" ]; then
-            echo "Failed to get/create Gitee release: $RESP"
-            exit 1
-          fi
-          echo "Gitee release id: $ID"
-          APK_HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
-            --connect-timeout 20 --max-time 420 --retry 1 --retry-delay 3 \
-            -X POST "${API}/releases/${ID}/release_attachments" \
-            -F "access_token=${GITEE_TOKEN}" -F "file=@${APK}")
-          echo "APK upload HTTP $APK_HTTP"
-          SHA_HTTP=$(curl -s -o /dev/null -w "%{http_code}" \
-            --connect-timeout 20 --max-time 60 \
-            -X POST "${API}/releases/${ID}/release_attachments" \
-            -F "access_token=${GITEE_TOKEN}" -F "file=@${SHA}")
-          echo "SHA upload HTTP $SHA_HTTP"
-          if [ "$APK_HTTP" != "201" ] || [ "$SHA_HTTP" != "201" ]; then
-            echo "Gitee upload failed (best-effort, skipping)"
-            exit 1
-          fi
-          echo "Published to Gitee Release: https://gitee.com/${OWNER}/${REPO}/releases/tag/${TAG}"
-
+          [ -z "$ID" ] && RESP=$(curl -s --connect-timeout 20 --max-time 60 \
+            "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}") \
+            && ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
+          [ -z "$ID" ] && echo "Failed to get Gitee release" && exit 1
+          for f in release-assets/*.apk; do
+            [ -f "$f" ] || continue
+            curl -s -o /dev/null -w "%{http_code}" --connect-timeout 20 --max-time 420 \
+              -X POST "${API}/releases/${ID}/release_attachments" \
+              -F "access_token=${GITEE_TOKEN}" -F "file=@${f}"
+          done

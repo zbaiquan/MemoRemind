@@ -150,8 +150,10 @@ class SettingsPage extends ConsumerWidget {
 
   static String _engineLabel(SpeechEngineType type) {
     switch (type) {
+      case SpeechEngineType.native:
+        return '端侧离线·原生（推荐，模型按需下载）';
       case SpeechEngineType.onnx:
-        return '端侧离线（推荐，无需联网）';
+        return '端侧离线·Flutter（模型内置，包体较大）';
       case SpeechEngineType.system:
         return '系统语音识别（依赖系统服务）';
     }

@@ -79,9 +79,16 @@ class AppPrefs {
 
   // ---- 语音识别引擎 ----
 
-  /// 语音识别引擎：'onnx'（端侧离线）/ 'system'（系统识别）。
-  /// 默认 'onnx'：国行 ROM 普遍缺失系统 RecognitionService，端侧离线最可靠。
-  String get speechEngine => _prefs.getString(_kSpeechEngine) ?? 'onnx';
+  /// 语音识别引擎：'native'（原生端侧离线，模型按需下载）/ 'onnx'（Flutter 端侧，
+  /// 模型内置，已弃用）/ 'system'（系统识别）。
+  /// 默认 'native'：模型不内置 APK，体积更小；首次使用时后台下载模型。
+  /// 历史 'onnx' 选择自动迁移到 'native'（模型已移出 APK，onnx 回退引擎不可用）。
+  String get speechEngine {
+    final stored = _prefs.getString(_kSpeechEngine);
+    if (stored == null) return 'native';
+    if (stored == 'onnx') return 'native';
+    return stored;
+  }
 
   Future<void> setSpeechEngine(String engine) =>
       _prefs.setString(_kSpeechEngine, engine);

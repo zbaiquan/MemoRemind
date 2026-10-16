@@ -191,14 +191,24 @@ class UpdateService {
       String? apkUrl;
       String? apkName;
       String? sumsUrl;
+
+      // 架构感知的 APK 资产匹配：
+      // - 新 CI 产物命名：app-flutter-arm64.apk / app-native-android-arm64.apk
+      // - 旧 CI 产物命名：memoremind-<tag>-release.apk（向后兼容）
+      // 当前为 Flutter 版，优先匹配 app-flutter-*.apk；原生版应匹配 app-native-*.apk。
+      const flutterPrefix = 'app-flutter-';
+      const legacySuffix = '-release.apk';
       for (final a in assets) {
         final m = (a as Map).cast<String, dynamic>();
         final name = (m['name'] ?? '').toString();
         final url = (m['browser_download_url'] ?? '').toString();
-        if (name.endsWith('-release.apk') && apkUrl == null) {
+        if (apkUrl == null && name.startsWith(flutterPrefix) && name.endsWith('.apk')) {
           apkUrl = url;
           apkName = name;
-        } else if (name == 'SHA256SUMS.txt') {
+        } else if (apkUrl == null && name.endsWith(legacySuffix)) {
+          apkUrl = url;
+          apkName = name;
+        } else if (name == 'SHA256SUMS-flutter.txt' || name == 'SHA256SUMS.txt') {
           sumsUrl = url;
         }
       }

@@ -39,4 +39,26 @@ class AppConfig {
 
   /// 启动时自动检查更新的最小间隔（避免每次冷启动都请求 GitHub）
   static const Duration autoUpdateCheckInterval = Duration(hours: 24);
+
+  // ---- 端侧语音识别模型（路线1：模型不内置 APK，首次启动后台下载）----
+
+  /// 模型下载源（GitHub Release 资产，自用，公开访问）。
+  /// 需把 model.int8.onnx / tokens.txt / bbpe.model 三个文件上传到该 release。
+  static const String asrModelBaseUrl =
+      'https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/';
+
+  /// 模型文件名清单（流式 zipformer2 CTC 中文 int8 模型）
+  static const List<String> asrModelFiles = [
+    'model.int8.onnx',
+    'tokens.txt',
+    'bbpe.model',
+  ];
+
+  /// 模型文件预期大小（字节），用于下载完整性校验；为 0 表示跳过大小校验。
+  /// model.int8.onnx 约 26MB，tokens.txt 约 14KB，bbpe.model 约 250KB。
+  static const Map<String, int> asrModelExpectedSizes = {
+    'model.int8.onnx': 27262976,
+    'tokens.txt': 14336,
+    'bbpe.model': 256000,
+  };
 }

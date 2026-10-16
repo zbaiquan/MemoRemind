@@ -12,3 +12,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# sherpa-onnx JNI 库：构建时由 downloadSherpaOnnxJni 任务自动下载，不入库
+app/src/main/jniLibs/

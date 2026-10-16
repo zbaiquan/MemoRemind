@@ -97,3 +97,60 @@ dependencies {
     // ota_update 7.x 要求开启 core library desugaring
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
+
+// ============================================================================
+// sherpa-onnx JNI 原生库下载
+// ----------------------------------------------------------------------------
+// sherpa_onnx Flutter 包提供了 libsherpa-onnx-c-api.so / cxx-api.so /
+// libonnxruntime.so，但不包含 libsherpa-onnx-jni.so（Java/Kotlin API 的 JNI 桥接）。
+// 原生 ASR 服务（NativeAsrService.kt）依赖 com.k2fsa.sherpa.onnx.* Kotlin 类，
+// 这些类通过 JNI 调用 libsherpa-onnx-jni.so，因此需要从官方 Android 发布包补充该库。
+// 该 .so 不入库，构建时自动下载到 jniLibs/arm64-v8a/。
+// ============================================================================
+val sherpaOnnxVersion = "1.13.8"
+val sherpaJniLib = file("src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
+
+val downloadSherpaOnnxJni by tasks.registering {
+    description = "下载 sherpa-onnx JNI 库（供原生 ASR 服务使用）"
+    group = "build"
+    outputs.file(sherpaJniLib)
+    doLast {
+        if (sherpaJniLib.exists() && sherpaJniLib.length() > 0) {
+            logger.lifecycle("sherpa-onnx JNI 库已存在，跳过下载: ${sherpaJniLib.absolutePath}")
+            return@doLast
+        }
+        val tarballUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/" +
+            "v$sherpaOnnxVersion/sherpa-onnx-v$sherpaOnnxVersion-android.tar.bz2"
+        val tmpDir = layout.buildDirectory.dir("sherpa-download").get().asFile
+        tmpDir.mkdirs()
+        val tarball = file("$tmpDir/sherpa-onnx-android.tar.bz2")
+        logger.lifecycle("下载 sherpa-onnx Android 发布包: $tarballUrl")
+        java.net.URI(tarballUrl).toURL().openStream().use { input ->
+            tarball.outputStream().use { output -> input.copyTo(output) }
+        }
+        // 仅解压 arm64-v8a 的 jni 库
+        val extractCmd = listOf(
+            "tar", "xjf", tarball.absolutePath,
+            "-C", tmpDir.absolutePath,
+            "jniLibs/arm64-v8a/libsherpa-onnx-jni.so",
+        )
+        val proc = ProcessBuilder(extractCmd).redirectErrorStream(true).start()
+        val exit = proc.waitFor()
+        if (exit != 0) {
+            throw GradleException(
+                "解压 sherpa-onnx JNI 库失败: ${proc.inputStream.bufferedReader().readText()}"
+            )
+        }
+        val extracted = file("$tmpDir/jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
+        sherpaJniLib.parentFile.mkdirs()
+        extracted.copyTo(sherpaJniLib, overwrite = true)
+        logger.lifecycle("sherpa-onnx JNI 库已就位: ${sherpaJniLib.absolutePath}")
+        // 清理临时 tarball
+        tarball.delete()
+    }
+}
+
+// 确保在编译前完成 JNI 库下载
+tasks.named("preBuild") {
+    dependsOn(downloadSherpaOnnxJni)
+}
