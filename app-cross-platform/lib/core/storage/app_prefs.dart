@@ -12,6 +12,11 @@ class AppPrefs {
   static const _kBaseUrl = 'base_url';
   static const _kThemeMode = 'theme_mode';
 
+  // ---- 应用内更新偏好 ----
+  static const _kUpdateSkipVersion = 'update_skip_version';
+  static const _kUpdateNoRemind = 'update_no_remind';
+  static const _kUpdateLastCheck = 'update_last_check_ms';
+
   /// 后端地址，统一去掉结尾的斜杠
   String get baseUrl {
     final raw = _prefs.getString(_kBaseUrl);
@@ -38,6 +43,27 @@ class AppPrefs {
 
   Future<void> setThemeMode(ThemeMode mode) =>
       _prefs.setString(_kThemeMode, mode.name);
+
+  // ---- 应用内更新偏好 ----
+
+  /// 用户选择「跳过此版本」的版本号（形如 `1.0.6`）；空表示未跳过
+  String? get updateSkipVersion => _prefs.getString(_kUpdateSkipVersion);
+
+  Future<void> setUpdateSkipVersion(String? version) => version == null
+      ? _prefs.remove(_kUpdateSkipVersion)
+      : _prefs.setString(_kUpdateSkipVersion, version);
+
+  /// 用户选择「不再提醒更新」
+  bool get updateNoRemind => _prefs.getBool(_kUpdateNoRemind) ?? false;
+
+  Future<void> setUpdateNoRemind(bool value) =>
+      _prefs.setBool(_kUpdateNoRemind, value);
+
+  /// 上次检查更新的时间戳（毫秒），0 表示从未检查
+  int get updateLastCheckMs => _prefs.getInt(_kUpdateLastCheck) ?? 0;
+
+  Future<void> setUpdateLastCheckMs(int ms) =>
+      _prefs.setInt(_kUpdateLastCheck, ms);
 
   /// 规范化：去掉结尾斜杠；未写协议时默认补 `http://`
   /// （本应用对接用户自建服务，允许运行期填写 IPv6 / 局域网地址）

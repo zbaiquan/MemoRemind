@@ -22,6 +22,8 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        // ota_update 7.x 依赖 core library desugaring（向下兼容较新 Java API）
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -85,4 +87,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // ota_update 7.x 要求开启 core library desugaring
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

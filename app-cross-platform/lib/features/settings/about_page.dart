@@ -11,6 +11,7 @@ class AboutPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final baseUrl = ref.watch(baseUrlProvider);
+    final version = ref.watch(appVersionProvider).valueOrNull ?? AppInfo.version;
 
     return Scaffold(
       appBar: AppBar(title: const Text('关于')),
@@ -34,7 +35,7 @@ class AboutPage extends ConsumerWidget {
           const SizedBox(height: 4),
           Center(
             child: Text(
-              '版本 ${AppInfo.version}',
+              '版本 $version',
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),

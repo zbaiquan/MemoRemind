@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/config_repository.dart';
@@ -78,3 +79,14 @@ class AppInfo {
   static const String version = '1.0.3';
   static const String name = AppConfig.appName;
 }
+
+/// 安装包真实版本（读自系统，形如 `1.0.5+12`）；读取失败时回退到 [AppInfo.version]
+final appVersionProvider = FutureProvider<String>((ref) async {
+  try {
+    final info = await PackageInfo.fromPlatform();
+    final build = info.buildNumber.isEmpty ? '' : '+${info.buildNumber}';
+    return '${info.version}$build';
+  } catch (_) {
+    return AppInfo.version;
+  }
+});

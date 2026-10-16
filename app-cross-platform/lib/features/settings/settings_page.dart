@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/providers.dart';
 import '../auth/auth_controller.dart';
+import '../update/update_controller.dart';
+import '../update/update_dialog.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -98,9 +100,16 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => _pickTheme(context, ref),
               ),
               _Tile(
+                icon: Icons.system_update_alt_rounded,
+                title: '检查更新',
+                subtitle: '检测 GitHub Release 新版本',
+                onTap: () => _checkUpdate(context, ref),
+              ),
+              _Tile(
                 icon: Icons.info_outline_rounded,
                 title: '关于',
-                subtitle: '版本 ${AppInfo.version}',
+                subtitle:
+                    '版本 ${ref.watch(appVersionProvider).valueOrNull ?? AppInfo.version}',
                 onTap: () => context.push('/settings/about'),
               ),
             ],
@@ -196,6 +205,21 @@ class SettingsPage extends ConsumerWidget {
     if (picked != null) {
       await ref.read(themeModeProvider.notifier).update(picked);
     }
+  }
+
+  Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final release = await ref.read(updateProvider.notifier).check();
+    if (!context.mounted) return;
+    if (release == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('已是最新版本（若网络不可用会静默跳过检查）'),
+        ),
+      );
+      return;
+    }
+    await UpdateDialog.show(context, release);
   }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
