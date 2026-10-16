@@ -19,8 +19,10 @@
 ## 工作方式
 
 1. 版本检测：`GET api.github.com/repos/<OWNER>/MemoRemind/releases/latest`
-   （`releases/latest` 只返回正式版，`-rc` 等含连字符的 tag 会被 `action-gh-release` 自动标记为
-   prerelease 而排除）。
+   （实测更正：本仓库 workflow 未设 `prerelease`，因此 `-rc` 等含连字符的 tag **同样会被标为
+   Latest**——`v1.0.6-rc1` 已是 Latest，客户端能正常检测到它，并不存在"-rc 自动排除"的行为。
+   若希望 RC 不推荐给普通安装，需在 `build-android-release.yml` 的 release 步骤显式加
+   `prerelease: true`）。
 2. 版本比较：安装包真实 `versionName`（`package_info_plus`）与 Release tag（去 `v` 前缀）做语义化比较。
 3. 提醒：设置页「检查更新」手动触发；App 启动进入主界面后静默检查一次。
 4. 下载安装：`ota_update` 从 Release asset（`memoremind-<tag>-release.apk`）下载带进度，
