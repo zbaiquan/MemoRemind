@@ -17,4 +17,19 @@ class AppConfig {
   /// 列表分页大小
   static const int reminderPageSize = 20;
   static const int timelinePageSize = 50;
+
+  // ---- 应用内更新（GitHub Release，公开信息，非敏感）----
+
+  /// 发布仓库（GitHub Releases）
+  static const String updateGithubOwner = '<OWNER>';
+  static const String updateGithubRepo = 'MemoRemind';
+
+  /// Android 应用包名，用于拼接 ota_update 的 FileProvider authority
+  static const String androidPackageName = 'com.zbaiquan.memoremind';
+
+  /// 检查更新的请求超时（毫秒）——超时即静默跳过，不阻塞主业务
+  static const int updateCheckTimeoutMs = 8000;
+
+  /// 启动时自动检查更新的最小间隔（避免每次冷启动都请求 GitHub）
+  static const Duration autoUpdateCheckInterval = Duration(hours: 24);
 }

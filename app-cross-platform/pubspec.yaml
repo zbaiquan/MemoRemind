@@ -25,6 +25,10 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   # 系统语音识别（端上 ASR）
   speech_to_text: ^7.5.0
+  # 读取应用安装版本（versionName / versionCode）
+  package_info_plus: ^10.2.2
+  # Android 应用内 OTA：下载 APK 并触发系统安装
+  ota_update: ^7.1.0
 
 dev_dependencies:
   flutter_test:

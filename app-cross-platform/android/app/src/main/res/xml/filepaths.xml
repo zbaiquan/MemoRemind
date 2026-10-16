@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用内更新：ota_update 会把 APK 下载到应用内部 files/ota_update 目录，
+  这里通过 FileProvider 暴露该目录，供系统安装器以 content:// URI 读取。
+  ota_update 7.x 默认落盘路径：<dataDir>/files/ota_update/<filename>
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <files-path name="internal_apk_storage" path="ota_update/" />
+</paths>
