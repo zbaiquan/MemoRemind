@@ -3,6 +3,7 @@ import 'package:ota_update/ota_update.dart';
 
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/proxy_resolver.dart';
 
 /// GitHub Release 上解析出的可更新版本信息
 class AppRelease {
@@ -139,7 +140,11 @@ class UpdateService {
                   'User-Agent': 'MemoRemind-Updater',
                 },
               ),
-            );
+            ) {
+    // GitHub Release 检测必须走系统代理，否则本地代理环境下会静默失败、
+    // 误判为「已是最新版本」。
+    SystemProxy.applyTo(_dio);
+  }
 
   final Dio _dio;
 

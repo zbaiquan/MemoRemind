@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/network/proxy_resolver.dart';
 import 'core/providers.dart';
 import 'core/storage/app_prefs.dart';
 
@@ -18,6 +19,10 @@ Future<void> main() async {
       systemNavigationBarColor: Colors.transparent,
     ),
   );
+
+  // 启动时读取系统代理（Clash/V2Ray 等），供 Dio 走代理；失败静默回退直连。
+  // 不 await：避免阻塞首帧，代理在首次网络请求前就绪即可。
+  SystemProxy.resolve();
 
   final prefs = await SharedPreferences.getInstance();
 

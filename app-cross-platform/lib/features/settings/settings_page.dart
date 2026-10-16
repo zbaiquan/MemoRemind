@@ -259,11 +259,23 @@ class SettingsPage extends ConsumerWidget {
     final release = await ref.read(updateProvider.notifier).check();
     if (!context.mounted) return;
     if (release == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('已是最新版本（若网络不可用会静默跳过检查）'),
-        ),
-      );
+      final phase = ref.read(updateProvider).phase;
+      if (phase == UpdatePhase.upToDate) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('已是最新版本')),
+        );
+      } else {
+        // phase == idle：GitHub 与后端策略均未返回有效版本信息
+        // （网络不可达 / 代理未生效 / 接口异常），提示用户排查而非误报「最新」。
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              '更新检测失败：请检查网络或代理设置后重试',
+            ),
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
       return;
     }
     await UpdateDialog.show(

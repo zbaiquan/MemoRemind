@@ -27,8 +27,9 @@ class AppConfig {
   /// Android 应用包名，用于拼接 ota_update 的 FileProvider authority
   static const String androidPackageName = 'com.zbaiquan.memoremind';
 
-  /// 检查更新的请求超时（毫秒）——超时即静默跳过，不阻塞主业务
-  static const int updateCheckTimeoutMs = 8000;
+  /// 检查更新的请求超时（毫秒）——超时即静默跳过，不阻塞主业务。
+  /// 走代理时首连较慢，放宽到 15s。
+  static const int updateCheckTimeoutMs = 15000;
 
   /// 后端「更新策略」接口路径（免登录只读，数据存 sys_config 键值表）
   static const String updatePolicyPath = '/api/app/version';
