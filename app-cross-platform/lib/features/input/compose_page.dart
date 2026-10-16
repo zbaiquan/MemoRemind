@@ -71,6 +71,11 @@ class _ComposePageState extends ConsumerState<ComposePage> {
             );
             if (isFinal) _listening = false;
           });
+          if (isFinal) {
+            // 一句话结束后自动停止录音，防止后续空结果/噪声覆盖已识别文本，
+            // 让用户有时间核对并点击「AI 解析并创建」。
+            speech.stop();
+          }
         },
       );
     } catch (e) {

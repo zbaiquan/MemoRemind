@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 import '../storage/app_prefs.dart';
 import '../storage/secure_store.dart';
 import 'api_exception.dart';
+import 'proxy_resolver.dart';
 
 /// 统一 HTTP 客户端：
 /// - 请求时动态注入当前服务器地址（支持运行时切换）
@@ -20,6 +21,9 @@ class ApiClient {
         headers: const {'Accept': 'application/json'},
       ),
     );
+
+    // 让后端请求也走系统代理（用户可能通过代理访问自建后端）
+    SystemProxy.applyTo(dio);
 
     dio.interceptors.add(
       InterceptorsWrapper(

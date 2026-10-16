@@ -147,11 +147,14 @@ class SherpaOnnxSpeechService implements SpeechEngine {
         if (text.isNotEmpty) {
           onResult(text, false);
         }
-        // 端点检测：判定一句话结束，输出最终结果后重置流继续识别下一句
+        // 端点检测：判定一句话结束，输出最终结果后重置流继续识别下一句。
+        // 仅在最终文本非空时才回调，避免静音/噪声触发的空端点把已识别文本清空。
         if (recognizer.isEndpoint(stream)) {
           final finalText = recognizer.getResult(stream).text;
           debugPrint('[ASR-onnx] 端点命中: $finalText');
-          onResult(finalText, true);
+          if (finalText.isNotEmpty) {
+            onResult(finalText, true);
+          }
           recognizer.reset(stream);
         }
       },
