@@ -35,6 +35,10 @@ android {
         versionName = flutter.versionName
         // 仅保留中文资源，减小体积
         resourceConfigurations += listOf("zh", "en")
+        // sherpa-onnx 原生库按 ABI 打包体积大，仅保留主流 arm64-v8a 控制 APK 体积
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {

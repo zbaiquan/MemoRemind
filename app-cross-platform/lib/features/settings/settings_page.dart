@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/providers.dart';
+import '../asr/speech_engine.dart';
 import '../auth/auth_controller.dart';
 import '../update/update_controller.dart';
 import '../update/update_dialog.dart';
@@ -100,6 +101,12 @@ class SettingsPage extends ConsumerWidget {
                 onTap: () => _pickTheme(context, ref),
               ),
               _Tile(
+                icon: Icons.record_voice_over_outlined,
+                title: '语音识别引擎',
+                subtitle: _engineLabel(ref.watch(speechEngineTypeProvider)),
+                onTap: () => _pickSpeechEngine(context, ref),
+              ),
+              _Tile(
                 icon: Icons.system_update_alt_rounded,
                 title: '检查更新',
                 subtitle: '检测 GitHub Release 新版本',
@@ -138,6 +145,46 @@ class SettingsPage extends ConsumerWidget {
         return '深色';
       default:
         return '跟随系统';
+    }
+  }
+
+  static String _engineLabel(SpeechEngineType type) {
+    switch (type) {
+      case SpeechEngineType.onnx:
+        return '端侧离线（推荐，无需联网）';
+      case SpeechEngineType.system:
+        return '系统语音识别（依赖系统服务）';
+    }
+  }
+
+  Future<void> _pickSpeechEngine(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(speechEngineTypeProvider);
+    final picked = await showDialog<SpeechEngineType>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('语音识别引擎'),
+        children: [
+          for (final type in SpeechEngineType.values)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(type),
+              child: Row(
+                children: [
+                  Icon(
+                    type == current
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(_engineLabel(type))),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) {
+      await ref.read(speechEngineTypeProvider.notifier).update(picked);
     }
   }
 

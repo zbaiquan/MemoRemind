@@ -2,19 +2,23 @@ import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-/// 语音录入服务：基于系统语音识别（端上识别，无需后端 ASR 服务）
-class SpeechService {
-  SpeechService([SpeechToText? speech]) : _speech = speech ?? SpeechToText();
+import 'speech_engine.dart';
+
+/// 基于系统语音识别（RecognitionService）的语音录入服务
+class SystemSpeechService implements SpeechEngine {
+  SystemSpeechService([SpeechToText? speech]) : _speech = speech ?? SpeechToText();
 
   final SpeechToText _speech;
   bool _available = false;
 
-  /// 最近一次失败的诊断原因（供 UI 展示/logcat 排查）
+  @override
   String? lastFailureReason;
 
+  @override
   bool get isListening => _speech.isListening;
 
   /// 初始化并申请麦克风权限，返回是否可用
+  @override
   Future<bool> ensureAvailable() async {
     if (_available) return true;
     lastFailureReason = null;
@@ -59,6 +63,7 @@ class SpeechService {
     return _available;
   }
 
+  @override
   Future<void> start({
     required void Function(String text, bool isFinal) onResult,
   }) async {
@@ -78,10 +83,12 @@ class SpeechService {
     );
   }
 
+  @override
   Future<void> stop() async {
     debugPrint('[ASR] 主动停止 stop()');
     await _speech.stop();
   }
 
+  @override
   Future<void> cancel() => _speech.cancel();
 }

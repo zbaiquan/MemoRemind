@@ -6,6 +6,7 @@ import '../data/repositories/auth_repository.dart';
 import '../data/repositories/config_repository.dart';
 import '../data/repositories/reminder_repository.dart';
 import '../data/repositories/timeline_repository.dart';
+import '../features/asr/speech_engine.dart';
 import 'config/app_config.dart';
 import 'network/api_client.dart';
 import 'storage/app_prefs.dart';
@@ -72,6 +73,30 @@ final themeModeProvider =
 /// 服务器默认地址提示
 final usingDefaultBaseUrlProvider = Provider<bool>(
   (ref) => ref.watch(appPrefsProvider).usingDefaultBaseUrl,
+);
+
+/// 语音识别引擎类型（持久化到 AppPrefs，修改后即时生效）
+class SpeechEngineTypeController extends Notifier<SpeechEngineType> {
+  @override
+  SpeechEngineType build() {
+    return ref.read(appPrefsProvider).speechEngine == 'system'
+        ? SpeechEngineType.system
+        : SpeechEngineType.onnx;
+  }
+
+  Future<void> update(SpeechEngineType type) async {
+    await ref.read(appPrefsProvider).setSpeechEngine(type.name);
+    state = type;
+  }
+}
+
+final speechEngineTypeProvider =
+    NotifierProvider<SpeechEngineTypeController, SpeechEngineType>(
+        SpeechEngineTypeController.new);
+
+/// 当前启用的语音识别引擎实例（随引擎类型切换重建）
+final speechEngineProvider = Provider<SpeechEngine>(
+  (ref) => createSpeechEngine(ref.watch(speechEngineTypeProvider)),
 );
 
 /// 应用信息

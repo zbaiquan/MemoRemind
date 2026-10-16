@@ -18,6 +18,9 @@ class AppPrefs {
   static const _kUpdateLastCheck = 'update_last_check_ms';
   static const _kUpdateForceBypassDate = 'update_force_bypass_date';
 
+  // ---- 语音识别引擎 ----
+  static const _kSpeechEngine = 'speech_engine';
+
   /// 后端地址，统一去掉结尾的斜杠
   String get baseUrl {
     final raw = _prefs.getString(_kBaseUrl);
@@ -73,6 +76,15 @@ class AppPrefs {
   Future<void> setUpdateForceBypassDate(String? date) => date == null
       ? _prefs.remove(_kUpdateForceBypassDate)
       : _prefs.setString(_kUpdateForceBypassDate, date);
+
+  // ---- 语音识别引擎 ----
+
+  /// 语音识别引擎：'onnx'（端侧离线）/ 'system'（系统识别）。
+  /// 默认 'onnx'：国行 ROM 普遍缺失系统 RecognitionService，端侧离线最可靠。
+  String get speechEngine => _prefs.getString(_kSpeechEngine) ?? 'onnx';
+
+  Future<void> setSpeechEngine(String engine) =>
+      _prefs.setString(_kSpeechEngine, engine);
 
   /// 规范化：去掉结尾斜杠；未写协议时默认补 `http://`
   /// （本应用对接用户自建服务，允许运行期填写 IPv6 / 局域网地址）

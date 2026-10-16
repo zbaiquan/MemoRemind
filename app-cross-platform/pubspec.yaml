@@ -23,8 +23,14 @@ dependencies:
   shared_preferences: ^2.3.3
   # 敏感数据（会话令牌）加密存储：Android Keystore / EncryptedSharedPreferences
   flutter_secure_storage: ^11.2.0
-  # 系统语音识别（端上 ASR）
+  # 系统语音识别（端上 ASR，引擎可选）
   speech_to_text: ^7.5.0
+  # 端侧离线语音识别（sherpa-onnx CTC 中文模型，默认引擎）
+  sherpa_onnx: ^1.13.8
+  # 麦克风 PCM 音频流采集（供 sherpa-onnx 使用）
+  record: ^7.1.2
+  # 模型文件落盘目录
+  path_provider: ^2.1.6
   # 读取应用安装版本（versionName / versionCode）
   package_info_plus: ^10.2.2
   # Android 应用内 OTA：下载 APK 并触发系统安装
@@ -37,3 +43,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  assets:
+    # sherpa-onnx 端侧离线中文识别模型（zipformer2 CTC int8，约 25MB）
+    - assets/asr/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01/

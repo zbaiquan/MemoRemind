@@ -5,7 +5,7 @@ import '../../core/network/api_exception.dart';
 import '../../core/providers.dart';
 import '../../data/models/reminder.dart';
 import '../../data/models/timeline.dart';
-import '../asr/speech_service.dart';
+import '../asr/speech_engine.dart';
 import '../auth/auth_controller.dart';
 import 'reminder_confirm_page.dart';
 import 'timeline_confirm_page.dart';
@@ -19,7 +19,6 @@ class ComposePage extends ConsumerStatefulWidget {
 
 class _ComposePageState extends ConsumerState<ComposePage> {
   final _text = TextEditingController();
-  final _speech = SpeechService();
 
   /// 0 = 提醒任务，1 = 时间线
   int _tab = 0;
@@ -34,20 +33,22 @@ class _ComposePageState extends ConsumerState<ComposePage> {
   }
 
   Future<void> _toggleMic() async {
+    final speech = ref.read(speechEngineProvider);
     if (_listening) {
-      await _speech.stop();
+      await speech.stop();
       if (mounted) setState(() => _listening = false);
       return;
     }
 
-    final ok = await _speech.ensureAvailable();
+    final ok = await speech.ensureAvailable();
     if (!ok) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '无法使用语音识别：${_speech.lastFailureReason ?? '未知原因'}，'
-              '可改用文字输入（详细日志见 logcat 过滤 [ASR]）',
+              '无法使用语音识别：${speech.lastFailureReason ?? '未知原因'}，'
+              '可改用文字输入，或在「我的 → 语音识别引擎」切换引擎'
+              '（详细日志见 logcat 过滤 [ASR]）',
             ),
             duration: const Duration(seconds: 5),
           ),
@@ -58,7 +59,7 @@ class _ComposePageState extends ConsumerState<ComposePage> {
 
     setState(() => _listening = true);
     try {
-      await _speech.start(
+      await speech.start(
         onResult: (text, isFinal) {
           if (!mounted) return;
           setState(() {
@@ -316,7 +317,7 @@ class _ComposePageState extends ConsumerState<ComposePage> {
                     '· 时间描述尽量具体，如「明天下午 3 点」\n'
                     '· 提到「提前 X 分钟/天」会自动生成前置提醒\n'
                     '· 提醒到期后由后端推送到你配置的飞书/钉钉 WebHook\n'
-                    '· 语音输入使用系统识别，无需联网到本服务',
+                    '· 语音输入在端侧本地识别，无需联网到本服务',
                     style: TextStyle(height: 1.6),
                   ),
                 ],
