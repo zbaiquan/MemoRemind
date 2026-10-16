@@ -203,3 +203,40 @@ String _pickApkAsset(Release release, String packageName) {
 - [ ] 首次安装测试：语音按钮点击后触发模型下载 → 下载完成 → 识别可用
 - [ ] 覆盖安装测试：旧版（模型内置）→ 新版（模型下载）数据兼容
 - [ ] 确认 `sherpa_onnx` 包的原生 .so 仅 arm64（`unzip -l app-release.apk | grep .so`）
+
+## 六、ASR 模型文件说明
+
+当前使用的模型：`sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01`（中文流式 CTC int8 量化模型）。
+
+### 模型文件清单
+
+| 文件名 | 大小 | 说明 |
+|---|---|---|
+| `model.int8.onnx` | ~26MB | ONNX 量化模型 |
+| `tokens.txt` | ~14KB | 词表 |
+| `bbpe.model` | ~250KB | BBPE 分词模型 |
+
+### 模型获取方式
+
+模型文件已存放在仓库 `models/asr/` 目录（不入库，仅本地持有）。
+如需重新获取，从 sherpa-onnx 官方 Release 下载：
+
+```bash
+wget https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2
+tar xjf sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2
+# 解压后将 model.int8.onnx / tokens.txt / bbpe.model 放到 models/asr/
+```
+
+模型主页：https://k2-fsa.github.io/sherpa/onnx/pretrained_models/online-ctc/zipformer-ctc-models.html
+
+### 上传到 GitHub Release
+
+App 首次启动从 `AppConfig.asrModelBaseUrl` 下载模型，该地址指向本仓库
+GitHub Release 标签 `asr-model-v1`。需手动创建该 Release 并上传三个文件：
+
+1. 访问 https://github.com/<OWNER>/MemoRemind/releases/new
+2. Tag 填 `asr-model-v1`，标题随意
+3. 上传 `models/asr/` 下的 `model.int8.onnx`、`tokens.txt`、`bbpe.model`
+4. 发布 Release
+
+> 注意：`asr-model-v1` 是独立于 App 版本号的模型版本标签，模型不更新时无需重复上传。

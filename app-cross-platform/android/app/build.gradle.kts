@@ -41,6 +41,13 @@ android {
         }
     }
 
+    // 排除非 arm64-v8a 架构的预编译 .so（abiFilters 对插件 jniLibs 中的 .so 不生效）
+    packaging {
+        jniLibs {
+            excludes += setOf("lib/armeabi-v7a/**", "lib/x86_64/**", "lib/x86/**")
+        }
+    }
+
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
             create("release") {
@@ -110,6 +117,16 @@ dependencies {
 val sherpaOnnxVersion = "1.13.8"
 val sherpaJniLib = file("src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
 
+// 执行外部命令的辅助函数（ProcessBuilder，兼容 Gradle Kotlin DSL）
+fun runCommand(vararg args: String) {
+    val proc = ProcessBuilder(*args).redirectErrorStream(true).start()
+    val exit = proc.waitFor()
+    if (exit != 0) {
+        val output = proc.inputStream.bufferedReader().readText()
+        throw GradleException("命令执行失败 (exit=$exit): ${args.joinToString(" ")}\n$output")
+    }
+}
+
 val downloadSherpaOnnxJni by tasks.registering {
     description = "下载 sherpa-onnx JNI 库（供原生 ASR 服务使用）"
     group = "build"
@@ -125,22 +142,14 @@ val downloadSherpaOnnxJni by tasks.registering {
         tmpDir.mkdirs()
         val tarball = file("$tmpDir/sherpa-onnx-android.tar.bz2")
         logger.lifecycle("下载 sherpa-onnx Android 发布包: $tarballUrl")
-        java.net.URI(tarballUrl).toURL().openStream().use { input ->
-            tarball.outputStream().use { output -> input.copyTo(output) }
-        }
-        // 仅解压 arm64-v8a 的 jni 库
-        val extractCmd = listOf(
+        // 用 curl 下载（ProcessBuilder 方式，避免 Gradle exec 在 Kotlin DSL 中的解析问题）
+        runCommand("curl", "-sL", "-o", tarball.absolutePath, tarballUrl)
+        // 仅解压 arm64-v8a 的 jni 库（归档内路径带 ./ 前缀）
+        runCommand(
             "tar", "xjf", tarball.absolutePath,
             "-C", tmpDir.absolutePath,
-            "jniLibs/arm64-v8a/libsherpa-onnx-jni.so",
+            "./jniLibs/arm64-v8a/libsherpa-onnx-jni.so",
         )
-        val proc = ProcessBuilder(extractCmd).redirectErrorStream(true).start()
-        val exit = proc.waitFor()
-        if (exit != 0) {
-            throw GradleException(
-                "解压 sherpa-onnx JNI 库失败: ${proc.inputStream.bufferedReader().readText()}"
-            )
-        }
         val extracted = file("$tmpDir/jniLibs/arm64-v8a/libsherpa-onnx-jni.so")
         sherpaJniLib.parentFile.mkdirs()
         extracted.copyTo(sherpaJniLib, overwrite = true)
