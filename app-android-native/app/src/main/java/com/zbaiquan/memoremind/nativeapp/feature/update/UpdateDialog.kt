@@ -139,7 +139,11 @@ fun UpdateDialog(
             if (!isDownloading) {
                 TextButton(onClick = {
                     scope.launch {
-                        UpdateInstaller.downloadAndInstall(context, info.downloadUrl)
+                        UpdateInstaller.downloadAndInstall(
+                            context,
+                            info.downloadUrl,
+                            "MemoRemind-native-${info.version}.apk",
+                        )
                     }
                 }) {
                     Text("立即更新")

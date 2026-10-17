@@ -1,6 +1,7 @@
 package com.zbaiquan.memoremind.nativeapp.feature.input
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zbaiquan.memoremind.nativeapp.core.config.AppConfig
@@ -21,6 +22,10 @@ class InputViewModel(app: Application, private val container: AppContainer) :
     AndroidViewModel(app) {
 
     enum class Mode { REMINDER, TIMELINE }
+
+    companion object {
+        private const val TAG = "InputViewModel"
+    }
 
     private val _mode = MutableStateFlow(Mode.REMINDER)
     val mode = _mode.asStateFlow()
@@ -108,15 +113,20 @@ class InputViewModel(app: Application, private val container: AppContainer) :
         if (_asrPreparing.value) return
         viewModelScope.launch {
             _asrPreparing.value = true
-            val ready = speechEngine.ensureReady()
-            if (!ready) {
-                _asrError.value = "语音识别资源下载失败，请检查网络后重试"
+            try {
+                val ready = speechEngine.ensureReady()
+                if (!ready) {
+                    _asrError.value = "语音识别资源下载失败，请检查网络后重试"
+                    return@launch
+                }
+                _asrListening.value = true
+                speechEngine.start()
+            } catch (e: Exception) {
+                Log.e(TAG, "语音识别准备失败", e)
+                _asrError.value = "语音识别初始化失败：${e.message ?: "未知错误"}"
+            } finally {
                 _asrPreparing.value = false
-                return@launch
             }
-            _asrPreparing.value = false
-            _asrListening.value = true
-            speechEngine.start()
         }
     }
 
@@ -154,6 +164,10 @@ class InputViewModel(app: Application, private val container: AppContainer) :
         } catch (e: ApiException) {
             _message.value = e.message
             emptyList()
+        } catch (e: Exception) {
+            Log.e(TAG, "AI 解析提醒异常", e)
+            _message.value = "请求异常：${e.message ?: e.javaClass.simpleName}"
+            emptyList()
         } finally {
             _parsing.value = false
         }
@@ -170,6 +184,10 @@ class InputViewModel(app: Application, private val container: AppContainer) :
             drafts
         } catch (e: ApiException) {
             _message.value = e.message
+            emptyList()
+        } catch (e: Exception) {
+            Log.e(TAG, "AI 解析时间线异常", e)
+            _message.value = "请求异常：${e.message ?: e.javaClass.simpleName}"
             emptyList()
         } finally {
             _parsing.value = false
@@ -223,6 +241,10 @@ class InputViewModel(app: Application, private val container: AppContainer) :
         } catch (e: ApiException) {
             _message.value = e.message
             0
+        } catch (e: Exception) {
+            Log.e(TAG, "批量创建提醒异常", e)
+            _message.value = "提交异常：${e.message ?: e.javaClass.simpleName}"
+            0
         } finally {
             _submitting.value = false
         }
@@ -242,6 +264,10 @@ class InputViewModel(app: Application, private val container: AppContainer) :
             count
         } catch (e: ApiException) {
             _message.value = e.message
+            0
+        } catch (e: Exception) {
+            Log.e(TAG, "批量创建时间线异常", e)
+            _message.value = "提交异常：${e.message ?: e.javaClass.simpleName}"
             0
         } finally {
             _submitting.value = false

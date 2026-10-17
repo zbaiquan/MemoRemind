@@ -52,7 +52,11 @@ interface ApiService {
     suspend fun parseReminders(@Field("text") text: String): Map<String, Any?>
 
     @POST("api/reminders/batch")
-    suspend fun createRemindersBatch(@Body body: Map<String, Any?>): Map<String, Any?>
+    // @JvmSuppressWildcards：Kotlin 会把可空泛型参数编译成 Java 通配符 Map<String, ?>，
+    // Retrofit 的 @Body 校验禁止通配符，直接 IllegalArgumentException 闪退
+    suspend fun createRemindersBatch(
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Map<String, Any?>
 
     @FormUrlEncoded
     @POST("api/reminders")
@@ -88,7 +92,9 @@ interface ApiService {
     suspend fun parseTimeline(@Field("text") text: String): Map<String, Any?>
 
     @POST("api/timeline/batch")
-    suspend fun createTimelineBatch(@Body body: Map<String, Any?>): Map<String, Any?>
+    suspend fun createTimelineBatch(
+        @Body body: Map<String, @JvmSuppressWildcards Any?>,
+    ): Map<String, Any?>
 
     @FormUrlEncoded
     @POST("api/timeline")

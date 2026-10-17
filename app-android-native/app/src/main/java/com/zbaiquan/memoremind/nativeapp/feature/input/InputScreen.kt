@@ -176,6 +176,12 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (asrListening) {
+                    Text(
+                        text = "聆听中，说完点停止",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Red,
+                    )
+                    Spacer(Modifier.width(4.dp))
                     IconButton(onClick = { vm.stopVoiceInput() }) {
                         Icon(
                             Icons.Default.Stop,

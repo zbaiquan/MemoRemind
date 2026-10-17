@@ -117,23 +117,48 @@ class NativeAsrService(
         }
     }
 
-    /** 开始录音识别。识别结果通过 onResult 回调回传。 */
+    /**
+     * 开始录音识别。识别器初始化（System.load + 加载 26MB 模型，耗时数秒）与
+     * 录音采集均在本方法创建的后台线程执行，避免主线程 ANR；
+     * 结果/错误经 postResult/postError 回主线程。
+     */
     fun start(): Boolean {
         if (isListening) {
             Log.w(TAG, "已在识别中，忽略重复 start")
             return false
         }
-        if (!initialized && !ensureAvailable()) {
-            postError("语音识别模型未就绪")
-            return false
-        }
-        val rec = recognizer ?: return false
+        // 权限检查留在调用线程（毫秒级）
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             Log.e(TAG, "缺少录音权限")
             postError("缺少录音权限")
             return false
+        }
+        isListening = true
+        recordingThread = thread(name = "asr-worker") {
+            try {
+                startRecordingInternal()
+            } catch (e: Exception) {
+                isListening = false
+                Log.e(TAG, "识别线程异常", e)
+                postError("识别过程出错: ${e.message ?: "未知错误"}")
+            }
+        }
+        return true
+    }
+
+    /** 后台线程执行：初始化识别器 → 启动录音 → 进入识别循环 */
+    private fun startRecordingInternal() {
+        if (!ensureAvailable()) {
+            isListening = false
+            postError("语音识别模型未就绪")
+            return
+        }
+        if (!isListening) return // 初始化期间用户已点停止
+        val rec = recognizer ?: run {
+            isListening = false
+            return
         }
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         val record = try {
@@ -146,30 +171,35 @@ class NativeAsrService(
             )
         } catch (e: SecurityException) {
             Log.e(TAG, "AudioRecord 构造被拒绝（权限）", e)
+            isListening = false
             postError("缺少录音权限")
-            return false
+            return
         }
         if (record.state != AudioRecord.STATE_INITIALIZED) {
             Log.e(TAG, "AudioRecord 初始化失败")
             record.release()
+            isListening = false
             postError("无法初始化麦克风")
-            return false
+            return
         }
         audioRecord = record
-        isListening = true
+        if (!isListening) { // stop 已被调用
+            record.release()
+            audioRecord = null
+            return
+        }
         try {
             record.startRecording()
         } catch (e: IllegalStateException) {
             Log.e(TAG, "startRecording 失败", e)
-            isListening = false
             record.release()
             audioRecord = null
+            isListening = false
             postError("无法开始录音")
-            return false
+            return
         }
-        recordingThread = thread(true) { processSamples(rec) }
         Log.i(TAG, "开始录音识别")
-        return true
+        processSamples(rec)
     }
 
     /** 停止识别，释放音频资源（保留识别器供下次复用）。 */

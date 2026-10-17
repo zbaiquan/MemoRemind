@@ -258,8 +258,11 @@ jobs:
           # 只需 APK 至少由 v2 或 v3 方案签名即可正常安装与覆盖升级，不再强制 v2。
           echo "$OUT" | grep -qE "Scheme v[23]\): true" \
             || { echo "::error::APK 缺少 v2/v3 签名校验"; exit 1; }
-          cp "$APK" app/build/outputs/apk/release/app-native-android-arm64.apk
-          (cd app/build/outputs/apk/release && sha256sum "app-native-android-arm64.apk" > SHA256SUMS-native.txt)
+          cp "$APK" "app/build/outputs/apk/release/app-native-android-arm64-${GITHUB_REF_NAME}.apk"
+          (cd app/build/outputs/apk/release && sha256sum "app-native-android-arm64-${GITHUB_REF_NAME}.apk" > SHA256SUMS-native.txt)
+          # 上传 R8 混淆映射，线上崩溃栈用它在本地反解还原
+          MAP=app/build/outputs/mapping/release/mapping.txt
+          [ -f "$MAP" ] && cp "$MAP" "app/build/outputs/apk/release/mapping-native-${GITHUB_REF_NAME}.txt" || true
 
       - name: Upload native APK artifact
         if: steps.check.outputs.exists == 'true'
@@ -267,8 +270,9 @@ jobs:
         with:
           name: native-apk
           path: |
-            app-android-native/app/build/outputs/apk/release/app-native-android-arm64.apk
+            app-android-native/app/build/outputs/apk/release/app-native-android-arm64-*.apk
             app-android-native/app/build/outputs/apk/release/SHA256SUMS-native.txt
+            app-android-native/app/build/outputs/apk/release/mapping-native-*.txt
 
   # ===================== 统一发布到 GitHub Release =====================
   release:
@@ -305,8 +309,9 @@ jobs:
             release-assets/SHA256SUMS-flutter.txt
             release-assets/mapping-flutter-*.txt
             release-assets/debug-symbols-flutter-*.tar.gz
-            release-assets/app-native-android-arm64.apk
+            release-assets/app-native-android-arm64-*.apk
             release-assets/SHA256SUMS-native.txt
+            release-assets/mapping-native-*.txt
 
       # 尽力而为：同步到 Gitee 发行版
       - name: Upload to Gitee Release (best-effort)

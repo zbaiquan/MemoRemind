@@ -30,13 +30,13 @@ object UpdateInstaller {
         .followSslRedirects(true)
         .build()
 
-    /** 下载 APK 并调起系统安装；失败时 Toast 提示 */
-    suspend fun downloadAndInstall(context: Context, url: String) {
+    /** 下载 APK 并调起系统安装；失败时 Toast 提示。fileName 用于本地缓存文件名（带版本号便于用户识别） */
+    suspend fun downloadAndInstall(context: Context, url: String, fileName: String) {
         if (_isDownloading.value) return
         _isDownloading.value = true
         _downloadProgress.value = 0f
         try {
-            val file = download(context, url)
+            val file = download(context, url, fileName)
             install(context, file)
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
@@ -47,36 +47,37 @@ object UpdateInstaller {
         }
     }
 
-    private suspend fun download(context: Context, url: String): File = withContext(Dispatchers.IO) {
-        val dir = File(context.cacheDir, "ota").apply { mkdirs() }
-        val outFile = File(dir, "update.apk")
-        if (outFile.exists()) outFile.delete()
+    private suspend fun download(context: Context, url: String, fileName: String): File =
+        withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "ota").apply { mkdirs() }
+            val outFile = File(dir, fileName)
+            if (outFile.exists()) outFile.delete()
 
-        val request = Request.Builder().url(url).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
-            val body = response.body ?: throw Exception("HTTP ${response.code} 响应体为空")
-            val total = body.contentLength()
-            body.byteStream().use { input ->
-                FileOutputStream(outFile).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var downloaded = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        if (total > 0) {
-                            _downloadProgress.value = downloaded.toFloat() / total.toFloat()
+            val request = Request.Builder().url(url).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
+                val body = response.body ?: throw Exception("HTTP ${response.code} 响应体为空")
+                val total = body.contentLength()
+                body.byteStream().use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            if (total > 0) {
+                                _downloadProgress.value = downloaded.toFloat() / total.toFloat()
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
+            if (!outFile.exists() || outFile.length() == 0L) throw Exception("下载文件为空")
+            outFile
         }
-        if (!outFile.exists() || outFile.length() == 0L) throw Exception("下载文件为空")
-        outFile
-    }
 
     private fun install(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(
