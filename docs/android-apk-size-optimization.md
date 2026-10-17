@@ -198,7 +198,7 @@ String _pickApkAsset(Release release, String packageName) {
 
 ## 五、上线前 Checklist
 
-- [ ] 把 `models/asr/` 下三个文件上传到 GitHub Release `asr-model-v1`
+- [x] 把 `models/asr/` 下三个文件上传到 GitHub Release `asr-model-v1`（2026-10-17 完成，共 5 个资产：3 模型 + 2 runtime .so）
 - [ ] 验证模型下载 URL 可访问（含代理环境）
 - [ ] 首次安装测试：语音按钮点击后触发模型下载 → 下载完成 → 识别可用
 - [ ] 覆盖安装测试：旧版（模型内置）→ 新版（模型下载）数据兼容
@@ -210,11 +210,14 @@ String _pickApkAsset(Release release, String packageName) {
 
 ### 模型文件清单
 
-| 文件名 | 大小 | 说明 |
+| 文件名 | 大小（实测字节） | 说明 |
 |---|---|---|
-| `model.int8.onnx` | ~26MB | ONNX 量化模型 |
-| `tokens.txt` | ~14KB | 词表 |
-| `bbpe.model` | ~250KB | BBPE 分词模型 |
+| `model.int8.onnx` | 26,342,340 | ONNX 量化模型 |
+| `tokens.txt` | 13,366 | 词表 |
+| `bbpe.model` | 255,180 | BBPE 分词模型 |
+
+> 上述实测值已同步写入 `app-cross-platform` 的 `asrModelExpectedSizes` 与
+> `app-android-native` 的 `ASR_MODEL_EXPECTED_SIZES`，±2% 容差校验以此为准。
 
 ### 模型获取方式
 
