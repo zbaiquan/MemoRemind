@@ -146,8 +146,10 @@ jobs:
         run: |
           APK_DIR=build/app/outputs/flutter-apk
           TAG=${GITHUB_REF_NAME}
+          # 双名：带版本号供浏览器下载识别；旧名保留，兼容已装 Flutter 版更新检测的精确资产匹配
           cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64.apk"
-          (cd "$APK_DIR" && sha256sum "app-flutter-arm64.apk" > SHA256SUMS-flutter.txt)
+          cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64-${TAG}.apk"
+          (cd "$APK_DIR" && sha256sum "app-flutter-arm64.apk" "app-flutter-arm64-${TAG}.apk" > SHA256SUMS-flutter.txt)
           MAP=build/app/outputs/mapping/release/mapping.txt
           [ -f "$MAP" ] && cp "$MAP" "$APK_DIR/mapping-flutter-${TAG}.txt"
           [ -d build/debug-info ] && tar -czf "$APK_DIR/debug-symbols-flutter-${TAG}.tar.gz" -C build debug-info
@@ -157,7 +159,7 @@ jobs:
         with:
           name: flutter-apk
           path: |
-            app-cross-platform/build/app/outputs/flutter-apk/app-flutter-arm64.apk
+            app-cross-platform/build/app/outputs/flutter-apk/app-flutter-arm64*.apk
             app-cross-platform/build/app/outputs/flutter-apk/SHA256SUMS-flutter.txt
             app-cross-platform/build/app/outputs/flutter-apk/mapping-flutter-*.txt
             app-cross-platform/build/app/outputs/flutter-apk/debug-symbols-flutter-*.tar.gz
@@ -277,7 +279,7 @@ jobs:
   # ===================== 统一发布到 GitHub Release =====================
   release:
     needs: [build-flutter, build-native]
-    runs-on: ubuntu-latest:
+    runs-on: ubuntu-latest
     steps:
       - name: Download Flutter artifacts
         uses: actions/download-artifact@v4
@@ -305,7 +307,7 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: false
           files: |
-            release-assets/app-flutter-arm64.apk
+            release-assets/app-flutter-arm64*.apk
             release-assets/SHA256SUMS-flutter.txt
             release-assets/mapping-flutter-*.txt
             release-assets/debug-symbols-flutter-*.tar.gz
@@ -333,7 +335,8 @@ jobs:
             "${API}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}") \
             && ID=$(echo "$RESP" | grep -o '"id":[0-9]*' | head -1 | grep -o '[0-9]*')
           [ -z "$ID" ] && echo "Failed to get Gitee release" && exit 1
-          for f in release-assets/*.apk; do
+          # 仅上传带版本号命名的 APK，避免双名副本重复上传
+          for f in release-assets/*-"${TAG}".apk; do
             [ -f "$f" ] || continue
             curl -s -o /dev/null -w "%{http_code}" --connect-timeout 20 --max-time 420 \
               -X POST "${API}/releases/${ID}/release_attachments" \
