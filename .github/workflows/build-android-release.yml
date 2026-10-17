@@ -146,10 +146,8 @@ jobs:
         run: |
           APK_DIR=build/app/outputs/flutter-apk
           TAG=${GITHUB_REF_NAME}
-          # 双名：带版本号供浏览器下载识别；旧名保留，兼容已装 Flutter 版更新检测的精确资产匹配
-          cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64.apk"
           cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64-${TAG}.apk"
-          (cd "$APK_DIR" && sha256sum "app-flutter-arm64.apk" "app-flutter-arm64-${TAG}.apk" > SHA256SUMS-flutter.txt)
+          (cd "$APK_DIR" && sha256sum "app-flutter-arm64-${TAG}.apk" > SHA256SUMS-flutter.txt)
           MAP=build/app/outputs/mapping/release/mapping.txt
           [ -f "$MAP" ] && cp "$MAP" "$APK_DIR/mapping-flutter-${TAG}.txt"
           [ -d build/debug-info ] && tar -czf "$APK_DIR/debug-symbols-flutter-${TAG}.tar.gz" -C build debug-info
