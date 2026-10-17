@@ -272,8 +272,8 @@ jobs:
 
   # ===================== 统一发布到 GitHub Release =====================
   release:
-    needs: [build-flutter]
-    runs-on: ubuntu-latest
+    needs: [build-flutter, build-native]
+    runs-on: ubuntu-latest:
     steps:
       - name: Download Flutter artifacts
         uses: actions/download-artifact@v4
@@ -297,6 +297,8 @@ jobs:
           name: Android ${{ github.ref_name }}
           tag_name: ${{ github.ref_name }}
           generate_release_notes: true
+          # RC/beta 标签标记为预发布，避免与正式版排序混淆、干扰 /releases/latest 更新检测
+          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: false
           files: |
             release-assets/app-flutter-arm64.apk
