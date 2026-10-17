@@ -99,7 +99,6 @@ class NativeAsrService(
             )
             recognizer = OnlineRecognizer(assetManager = null, config = config)
             initialized = true
-            Log.i(TAG, "识别器初始化成功")
             true
         } catch (e: Exception) {
             Log.e(TAG, "识别器初始化失败", e)
@@ -138,7 +137,6 @@ class NativeAsrService(
         isListening = true
         audioRecord?.startRecording()
         recordingThread = thread(true) { processSamples(rec) }
-        Log.i(TAG, "开始录音识别")
         return true
     }
 
@@ -154,7 +152,6 @@ class NativeAsrService(
         audioRecord?.release()
         audioRecord = null
         recordingThread = null
-        Log.i(TAG, "停止识别")
     }
 
     /** 取消识别（同 stop，当前实现语义一致）。 */

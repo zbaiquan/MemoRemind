@@ -43,7 +43,6 @@ class NativeAsrService implements SpeechEngine {
       // 1) 检查/下载模型文件（不内置 APK，首次启动后台下载）
       final ready = await AsrModelManager.isReady();
       if (!ready) {
-        debugPrint('[ASR-native] 模型未就绪，开始下载...');
         final ok = await AsrModelManager.downloadMissing();
         if (!ok) {
           lastFailureReason = '语音模型下载失败，请检查网络后重试';
@@ -60,11 +59,9 @@ class NativeAsrService implements SpeechEngine {
         lastFailureReason = '原生识别器初始化失败';
         return false;
       }
-      debugPrint('[ASR-native] 初始化完成');
       return true;
     } catch (e) {
       lastFailureReason = '端侧识别初始化异常: $e';
-      debugPrint('[ASR-native] 初始化异常: $e');
       return false;
     }
   }

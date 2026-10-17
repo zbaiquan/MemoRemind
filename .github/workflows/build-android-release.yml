@@ -81,18 +81,21 @@ jobs:
             echo "Using configured release keystore (release-signed APK)"
           else
             echo "Release signing secrets not fully set, generating temporary self-signed keystore"
+            # AGENTS.md：禁止任何明文密码入仓。临时 keystore 仅在 CI 本地存在一次，
+            # 口令由随机 UUID 生成，每次运行不同，构建结束后即销毁。
+            TEMP_KEYSTORE_PASS=$(cat /proc/sys/kernel/random/uuid)
             keytool -genkeypair -v \
               -keystore android/app/upload-keystore.jks \
               -alias memoremind-ci \
               -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass ci-temporary-pass \
-              -keypass ci-temporary-pass \
+              -storepass "$TEMP_KEYSTORE_PASS" \
+              -keypass "$TEMP_KEYSTORE_PASS" \
               -dname "CN=MemoRemind CI, OU=Development, O=MemoRemind, L=Unknown, ST=Unknown, C=CN"
             cat > android/key.properties <<EOF
           keyAlias=memoremind-ci
-          keyPassword=ci-temporary-pass
+          keyPassword=$TEMP_KEYSTORE_PASS
           storeFile=upload-keystore.jks
-          storePassword=ci-temporary-pass
+          storePassword=$TEMP_KEYSTORE_PASS
           storeType=jks
           EOF
           fi
@@ -220,14 +223,16 @@ jobs:
           storeType=jks
           EOF
           else
+            # AGENTS.md：禁止任何明文密码入仓。临时 keystore 口令随机生成。
+            TEMP_KEYSTORE_PASS=$(cat /proc/sys/kernel/random/uuid)
             keytool -genkeypair -v -keystore app/upload-keystore.jks -alias memoremind-ci \
-              -keyalg RSA -keysize 2048 -validity 10000 -storepass ci-temporary-pass \
-              -keypass ci-temporary-pass -dname "CN=MemoRemind CI, O=MemoRemind, C=CN"
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass "$TEMP_KEYSTORE_PASS" \
+              -keypass "$TEMP_KEYSTORE_PASS" -dname "CN=MemoRemind CI, O=MemoRemind, C=CN"
             cat > key.properties <<EOF
           keyAlias=memoremind-ci
-          keyPassword=ci-temporary-pass
+          keyPassword=$TEMP_KEYSTORE_PASS
           storeFile=upload-keystore.jks
-          storePassword=ci-temporary-pass
+          storePassword=$TEMP_KEYSTORE_PASS
           storeType=jks
           EOF
           fi

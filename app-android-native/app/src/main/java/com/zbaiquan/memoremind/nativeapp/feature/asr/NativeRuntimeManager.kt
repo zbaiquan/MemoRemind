@@ -108,7 +108,6 @@ class NativeRuntimeManager(private val context: Context) {
         val url = AppConfig.ASR_MODEL_BASE_URL + name
         val tmp = File(target.parentFile, "${target.name}.tmp")
         tmp.delete()
-        Log.i(TAG, "下载 runtime: $url")
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} 下载 $name 失败")

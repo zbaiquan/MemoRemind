@@ -35,7 +35,7 @@ class AsrModelManager {
       if (expected > 0) {
         final actual = file.lengthSync();
         if (actual < expected * 0.98 || actual > expected * 1.02) {
-          debugPrint('[ASR-Model] $name 大小不符: expected≈$expected, actual=$actual');
+          // 大小异常会在 UI 层以下载/重试流程体现，不再打印到 logcat。
           return false;
         }
       }
@@ -67,7 +67,6 @@ class AsrModelManager {
         }
 
         final url = '${AppConfig.asrModelBaseUrl}$name';
-        debugPrint('[ASR-Model] 下载 $url -> ${file.path}');
         await dio.download(
           url,
           file.path,
@@ -83,13 +82,8 @@ class AsrModelManager {
         onProgress?.call(completed / totalFiles);
       }
 
-      final ok = await isReady();
-      if (!ok) {
-        debugPrint('[ASR-Model] 下载后校验仍未通过');
-      }
-      return ok;
+      return await isReady();
     } catch (e) {
-      debugPrint('[ASR-Model] 下载失败: $e');
       return false;
     } finally {
       dio.close();

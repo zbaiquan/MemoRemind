@@ -31,14 +31,10 @@ class SystemProxy {
     try {
       final result = await _channel.invokeMethod<String>('getSystemProxy');
       _proxy = (result == null || result.isEmpty) ? null : result;
-      if (_proxy != null) {
-        debugPrint('[Proxy] 检测到系统代理: $_proxy');
-      } else {
-        debugPrint('[Proxy] 未检测到系统代理，使用直连');
-      }
+      // 代理状态仅在 debug 时通过开发者工具可见，release 保持静默
+      // （避免用户 logcat 中出现网络环境细节）。
     } catch (e) {
       _proxy = null;
-      debugPrint('[Proxy] 读取系统代理失败，回退直连: $e');
     } finally {
       _resolved = true;
       _resolving = false;

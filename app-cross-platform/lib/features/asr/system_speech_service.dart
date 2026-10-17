@@ -23,24 +23,20 @@ class SystemSpeechService implements SpeechEngine {
     if (_available) return true;
     lastFailureReason = null;
     try {
-      final permBefore = await _speech.hasPermission;
-      debugPrint('[ASR] 准备初始化，当前麦克风权限: hasPermission=$permBefore');
+      await _speech.hasPermission;
 
       _available = await _speech.initialize(
         onError: (e) {
-          debugPrint(
-              '[ASR] 识别错误回调: errorMsg=${e.errorMsg}, permanent=${e.permanent}');
+          // 错误信息会通过 initialize 返回值或 lastFailureReason 暴露给 UI，
+          // 不再打印到 logcat。
         },
         onStatus: (status) {
-          debugPrint('[ASR] 识别状态回调: status=$status');
+          // 状态流转由 UI 监听回调处理，无需调试日志。
         },
       );
 
       final permAfter = await _speech.hasPermission;
       final pluginError = _speech.lastError?.errorMsg;
-      debugPrint(
-          '[ASR] 初始化结果: available=$_available, hasPermission=$permAfter, '
-          'isAvailable=${_speech.isAvailable}, lastError=$pluginError');
 
       if (!_available) {
         // initialize=false 有两种完全不同的根因，必须区分展示：
@@ -58,7 +54,6 @@ class SystemSpeechService implements SpeechEngine {
     } catch (e) {
       _available = false;
       lastFailureReason = '初始化异常: $e';
-      debugPrint('[ASR] initialize 抛出异常: $e');
     }
     return _available;
   }
@@ -67,7 +62,6 @@ class SystemSpeechService implements SpeechEngine {
   Future<void> start({
     required void Function(String text, bool isFinal) onResult,
   }) async {
-    debugPrint('[ASR] 开始监听 listen()');
     await _speech.listen(
       listenOptions: SpeechListenOptions(
         localeId: 'zh_CN',
@@ -76,8 +70,6 @@ class SystemSpeechService implements SpeechEngine {
         listenMode: ListenMode.dictation,
       ),
       onResult: (SpeechRecognitionResult result) {
-        debugPrint(
-            '[ASR] 识别结果: final=${result.finalResult}, words=${result.recognizedWords}');
         onResult(result.recognizedWords, result.finalResult);
       },
     );
@@ -85,7 +77,6 @@ class SystemSpeechService implements SpeechEngine {
 
   @override
   Future<void> stop() async {
-    debugPrint('[ASR] 主动停止 stop()');
     await _speech.stop();
   }
 
