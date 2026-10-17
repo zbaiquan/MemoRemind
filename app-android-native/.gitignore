@@ -1,0 +1,21 @@
+# Gradle 构建产物
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 本地环境
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# 签名材料（真值不入库，CI 构建时生成；本地如需固定签名请自行放置）
+key.properties
+*.jks
+*.keystore
+
+# sherpa-onnx 原生库（构建期下载，不入库）
+app/src/main/jniLibs/**/*.so

@@ -1,0 +1,39 @@
+package com.zbaiquan.memoremind.nativeapp.core.config
+
+/** 全局常量与构建期配置（对齐 app-cross-platform 的 AppConfig） */
+object AppConfig {
+    const val APP_NAME = "MemoRemind"
+
+    /** 默认后端地址：自建服务，首次启动预填占位符，用户需在登录页/设置页修改为实际地址 */
+    const val DEFAULT_BASE_URL = "http://<服务器IP>:8066"
+
+    const val CONNECT_TIMEOUT_MS = 15_000L
+
+    /** AI 语义解析可能耗时较长，读取超时需放宽 */
+    const val RECEIVE_TIMEOUT_MS = 120_000L
+
+    const val REMINDER_PAGE_SIZE = 20
+    const val TIMELINE_PAGE_SIZE = 50
+
+    // ---- 应用内更新（GitHub Release，公开信息，非敏感）----
+    const val UPDATE_GITHUB_OWNER = "<OWNER>"
+    const val UPDATE_GITHUB_REPO = "MemoRemind"
+    const val UPDATE_CHECK_TIMEOUT_MS = 15_000L
+    const val UPDATE_POLICY_PATH = "/api/app/version"
+    const val UPDATE_POLICY_TIMEOUT_MS = 4_000L
+    const val AUTO_UPDATE_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    /** 原生版 APK 资产前缀与校验文件（与 Flutter 版 app-flutter-/SHA256SUMS-flutter.txt 区分） */
+    const val NATIVE_ASSET_PREFIX = "app-native-"
+    const val NATIVE_SHA_FILE = "SHA256SUMS-native.txt"
+
+    // ---- 端侧语音识别模型（模型不内置 APK，首次使用后台下载）----
+    const val ASR_MODEL_BASE_URL =
+        "https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/"
+    val ASR_MODEL_FILES = listOf("model.int8.onnx", "tokens.txt", "bbpe.model")
+    val ASR_MODEL_EXPECTED_SIZES = mapOf(
+        "model.int8.onnx" to 27_262_976L,
+        "tokens.txt" to 14_336L,
+        "bbpe.model" to 256_000L,
+    )
+}
