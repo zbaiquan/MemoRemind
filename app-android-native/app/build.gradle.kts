@@ -106,4 +106,74 @@ dependencies {
     implementation(libs.moshi)
     implementation(libs.moshi.kotlin)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // 说明：sherpa-onnx 运行时所需的 libonnxruntime.so / libc++_shared.so 不通过
+    // Maven 引入（Flutter 工程亦无此依赖，由 sherpa_onnx 插件提供），统一从下方
+    // downloadSherpaOnnxJni 任务解压的官方 Android 发布包 jniLibs 中提取。
+}
+
+// ============================================================================
+// sherpa-onnx JNI 原生库下载（对齐 app-cross-platform 的 downloadSherpaOnnxJni）
+// ----------------------------------------------------------------------------
+// 端侧语音识别（feature/asr）依赖 com.k2fsa.sherpa.onnx.* Kotlin 绑定，
+// 这些类通过 JNI 调用 libsherpa-onnx-jni.so；该库运行时还依赖
+// libonnxruntime.so 与 libc++_shared.so（Flutter 版由 sherpa_onnx 插件提供，
+// 原生版需自行携带）。统一从 sherpa-onnx 官方 Android 发布包提取
+// arm64-v8a 全部 .so 到 src/main/jniLibs/arm64-v8a/。该目录已入 .gitignore，不入库。
+// ============================================================================
+val sherpaOnnxVersion = "1.13.8"
+val sherpaJniLibsDir = file("src/main/jniLibs/arm64-v8a")
+
+// 执行外部命令的辅助函数（ProcessBuilder，兼容 Gradle Kotlin DSL）
+fun runCommand(vararg args: String) {
+    val proc = ProcessBuilder(*args).redirectErrorStream(true).start()
+    val exit = proc.waitFor()
+    if (exit != 0) {
+        val output = proc.inputStream.bufferedReader().readText()
+        throw GradleException("命令执行失败 (exit=$exit): ${args.joinToString(" ")}\n$output")
+    }
+}
+
+val downloadSherpaOnnxJni by tasks.registering {
+    description = "下载 sherpa-onnx JNI 库（供端侧语音识别使用）"
+    group = "build"
+    outputs.dir(sherpaJniLibsDir)
+    doLast {
+        val jniSo = file("$sherpaJniLibsDir/libsherpa-onnx-jni.so")
+        if (jniSo.exists() && jniSo.length() > 0) {
+            logger.lifecycle("sherpa-onnx JNI 库已存在，跳过下载: ${jniSo.absolutePath}")
+            return@doLast
+        }
+        val tarballUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/" +
+            "v$sherpaOnnxVersion/sherpa-onnx-v$sherpaOnnxVersion-android.tar.bz2"
+        val tmpDir = layout.buildDirectory.dir("sherpa-download").get().asFile
+        tmpDir.mkdirs()
+        val tarball = file("$tmpDir/sherpa-onnx-android.tar.bz2")
+        logger.lifecycle("下载 sherpa-onnx Android 发布包: $tarballUrl")
+        // 用 curl 下载（ProcessBuilder 方式，避免 Gradle exec 在 Kotlin DSL 中的解析问题）
+        runCommand("curl", "-sL", "-o", tarball.absolutePath, tarballUrl)
+        // 提取整个 arm64-v8a jniLibs 目录（jni 桥接库 + libonnxruntime + libc++_shared）
+        runCommand(
+            "tar", "xjf", tarball.absolutePath,
+            "-C", tmpDir.absolutePath,
+            "./jniLibs/arm64-v8a",
+        )
+        val extractedDir = file("$tmpDir/jniLibs/arm64-v8a")
+        val soFiles = extractedDir.listFiles { f -> f.extension == "so" }?.toList().orEmpty()
+        if (soFiles.none { it.name == "libsherpa-onnx-jni.so" }) {
+            throw GradleException("发布包中未找到 arm64-v8a 的 libsherpa-onnx-jni.so: ${extractedDir.absolutePath}")
+        }
+        if (soFiles.none { it.name == "libonnxruntime.so" }) {
+            logger.warn("发布包中未找到 libonnxruntime.so，运行时可能缺少 onnxruntime，请检查发布包结构")
+        }
+        sherpaJniLibsDir.mkdirs()
+        soFiles.forEach { it.copyTo(file(sherpaJniLibsDir, it.name), overwrite = true) }
+        logger.lifecycle("sherpa-onnx JNI 库已就位: ${soFiles.joinToString { it.name }}")
+        // 清理临时 tarball
+        tarball.delete()
+    }
+}
+
+// 确保在编译前完成 JNI 库下载
+tasks.named("preBuild") {
+    dependsOn(downloadSherpaOnnxJni)
 }

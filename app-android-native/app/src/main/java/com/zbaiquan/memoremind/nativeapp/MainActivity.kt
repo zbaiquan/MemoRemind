@@ -43,6 +43,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // 主动退出登录：loggedIn 变 false 且不在登录/注册页时清栈回登录页
+            androidx.compose.runtime.LaunchedEffect(loggedIn) {
+                if (!loggedIn) {
+                    val current = nav.currentDestination?.route
+                    if (current != null && current != Routes.LOGIN && current != Routes.REGISTER) {
+                        nav.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+            }
+
             MemoRemindTheme(themeMode = themeMode) {
                 NavHost(
                     navController = nav,

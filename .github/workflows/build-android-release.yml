@@ -192,6 +192,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Make gradlew executable
+        if: steps.check.outputs.exists == 'true'
+        run: chmod +x gradlew
+
       - name: Setup release signing (native)
         if: steps.check.outputs.exists == 'true'
         env:
