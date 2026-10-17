@@ -47,6 +47,9 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # 固定精确版本：stable 浮动会带来新 Dart SDK，导致 pub 重新解析
+          # （如 jnigen 系插件 shared_preferences_android 2.5.0），构建产物漂移
+          flutter-version: 3.47.7
           cache: true
 
       - name: Write local.properties

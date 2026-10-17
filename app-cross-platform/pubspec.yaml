@@ -21,6 +21,11 @@ dependencies:
   dio: ^5.7.0
   # 非敏感本地偏好
   shared_preferences: ^2.3.3
+  # Android 实现显式钉到 2.5.0：该版本起插件改用 jnigen 直接经 JNI 调用
+  # Kotlin suspend 方法（SharedPreferencesApiRegistrar）。2.4.x 旧版曾短暂以
+  # jni 内容发布后回滚，CI 热/冷缓存会解析出不同实现；配合 proguard 中
+  # kotlin.coroutines.Continuation 的 keep 规则，固定此版本以保证构建可复现。
+  shared_preferences_android: 2.5.0
   # 敏感数据（会话令牌）加密存储：Android Keystore / EncryptedSharedPreferences
   flutter_secure_storage: ^11.2.0
   # 系统语音识别（端上 ASR，引擎可选）
