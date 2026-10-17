@@ -55,10 +55,11 @@ class AppConfig {
   ];
 
   /// 模型文件预期大小（字节），用于下载完整性校验；为 0 表示跳过大小校验。
-  /// model.int8.onnx 约 26MB，tokens.txt 约 14KB，bbpe.model 约 250KB。
+  /// 实测自 sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01
+  /// （见 docs/android-apk-size-optimization.md），允许 ±2% 偏差。
   static const Map<String, int> asrModelExpectedSizes = {
-    'model.int8.onnx': 27262976,
-    'tokens.txt': 14336,
-    'bbpe.model': 256000,
+    'model.int8.onnx': 26342340,
+    'tokens.txt': 13366,
+    'bbpe.model': 255180,
   };
 }

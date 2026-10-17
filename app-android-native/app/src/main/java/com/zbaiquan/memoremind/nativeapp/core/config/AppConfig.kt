@@ -31,10 +31,12 @@ object AppConfig {
     const val ASR_MODEL_BASE_URL =
         "https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/"
     val ASR_MODEL_FILES = listOf("model.int8.onnx", "tokens.txt", "bbpe.model")
+    /** 模型文件预期大小（字节），±2% 校验。实测自
+     *  sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01（见 docs 说明）。 */
     val ASR_MODEL_EXPECTED_SIZES = mapOf(
-        "model.int8.onnx" to 27_262_976L,
-        "tokens.txt" to 14_336L,
-        "bbpe.model" to 256_000L,
+        "model.int8.onnx" to 26_342_340L,
+        "tokens.txt" to 13_366L,
+        "bbpe.model" to 255_180L,
     )
 
     // ---- 端侧语音识别推理 Runtime（onnxruntime + sherpa-jni）----
