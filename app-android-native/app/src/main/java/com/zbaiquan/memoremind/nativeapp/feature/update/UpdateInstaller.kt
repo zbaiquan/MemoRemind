@@ -55,7 +55,7 @@ object UpdateInstaller {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
-            val body = response.body
+            val body = response.body ?: throw Exception("HTTP ${response.code} 响应体为空")
             val total = body.contentLength()
             body.byteStream().use { input ->
                 FileOutputStream(outFile).use { output ->

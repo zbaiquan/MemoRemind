@@ -166,7 +166,9 @@ val downloadSherpaOnnxJni by tasks.registering {
             logger.warn("发布包中未找到 libonnxruntime.so，运行时可能缺少 onnxruntime，请检查发布包结构")
         }
         sherpaJniLibsDir.mkdirs()
-        soFiles.forEach { it.copyTo(file(sherpaJniLibsDir, it.name), overwrite = true) }
+        // 用 File.resolve 替代两参数 file()：Gradle 8.x 中 file(Object, PathValidation)
+        // 重载会让 file(dir, name) 解析失败（String 无法匹配 PathValidation）
+        soFiles.forEach { it.copyTo(sherpaJniLibsDir.resolve(it.name), overwrite = true) }
         logger.lifecycle("sherpa-onnx JNI 库已就位: ${soFiles.joinToString { it.name }}")
         // 清理临时 tarball
         tarball.delete()

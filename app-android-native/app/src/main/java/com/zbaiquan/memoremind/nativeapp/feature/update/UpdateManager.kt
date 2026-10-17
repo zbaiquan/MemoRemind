@@ -127,7 +127,7 @@ object UpdateManager {
                 .build()
             githubClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val body = response.body.string()
+                val body = (response.body ?: return null).string()
                 val json = JSONObject(body)
                 val tagName = json.optString("tag_name", "")
                     .removePrefix("v").removePrefix("V")

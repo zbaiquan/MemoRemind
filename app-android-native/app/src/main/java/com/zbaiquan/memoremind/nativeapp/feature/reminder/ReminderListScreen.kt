@@ -75,7 +75,8 @@ private val StatusColors = mapOf(
     "failed" to Color(0xFFE53935),
 )
 
-private fun statusLabel(status: String): String =
+// internal：ReminderDetailScreen 也需要同一份状态文案映射
+internal fun statusLabel(status: String): String =
     StatusFilters.find { it.first == status }?.second ?: status
 
 private class ReminderListViewModel(private val container: AppContainer) : ViewModel() {

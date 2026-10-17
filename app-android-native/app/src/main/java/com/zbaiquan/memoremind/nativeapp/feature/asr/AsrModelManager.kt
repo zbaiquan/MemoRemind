@@ -112,7 +112,8 @@ class AsrModelManager(private val context: Context) {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} 下载 $name 失败")
-            resp.body.byteStream().use { input ->
+            val body = resp.body ?: throw IOException("HTTP ${resp.code} 响应体为空: $name")
+            body.byteStream().use { input ->
                 tmp.outputStream().use { output ->
                     val buf = ByteArray(64 * 1024)
                     var fileBytes = 0L

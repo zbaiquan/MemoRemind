@@ -34,7 +34,8 @@ interface SpeechEngine {
 /** 端侧离线引擎：包装 NativeAsrService（sherpa-onnx 流式识别） */
 class NativeSpeechEngine(
     context: Context,
-    modelManager: AsrModelManager,
+    // 需在 isAvailable getter 中访问，因此必须声明为属性（构造参数在 getter 中不可见）
+    private val modelManager: AsrModelManager,
 ) : SpeechEngine {
 
     override val isAvailable: Boolean get() = modelManager.isModelReady()
