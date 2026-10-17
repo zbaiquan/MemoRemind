@@ -147,6 +147,8 @@ jobs:
           APK_DIR=build/app/outputs/flutter-apk
           TAG=${GITHUB_REF_NAME}
           cp "$APK_DIR/app-release.apk" "$APK_DIR/app-flutter-arm64-${TAG}.apk"
+          # legacy 兼容名：v1.0.x 的更新检测只认 *-release.apk 结尾的资产，缺它老版本收不到更新
+          cp "$APK_DIR/app-release.apk" "$APK_DIR/memoremind-${TAG}-release.apk"
           (cd "$APK_DIR" && sha256sum "app-flutter-arm64-${TAG}.apk" > SHA256SUMS-flutter.txt)
           MAP=build/app/outputs/mapping/release/mapping.txt
           [ -f "$MAP" ] && cp "$MAP" "$APK_DIR/mapping-flutter-${TAG}.txt"
@@ -158,6 +160,7 @@ jobs:
           name: flutter-apk
           path: |
             app-cross-platform/build/app/outputs/flutter-apk/app-flutter-arm64*.apk
+            app-cross-platform/build/app/outputs/flutter-apk/memoremind-*-release.apk
             app-cross-platform/build/app/outputs/flutter-apk/SHA256SUMS-flutter.txt
             app-cross-platform/build/app/outputs/flutter-apk/mapping-flutter-*.txt
             app-cross-platform/build/app/outputs/flutter-apk/debug-symbols-flutter-*.tar.gz
@@ -306,6 +309,7 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             release-assets/app-flutter-arm64*.apk
+            release-assets/memoremind-*-release.apk
             release-assets/SHA256SUMS-flutter.txt
             release-assets/mapping-flutter-*.txt
             release-assets/debug-symbols-flutter-*.tar.gz
