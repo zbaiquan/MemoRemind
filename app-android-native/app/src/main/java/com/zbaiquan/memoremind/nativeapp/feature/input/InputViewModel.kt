@@ -1,18 +1,24 @@
 package com.zbaiquan.memoremind.nativeapp.feature.input
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.zbaiquan.memoremind.nativeapp.core.config.AppConfig
 import com.zbaiquan.memoremind.nativeapp.data.model.ReminderDraft
 import com.zbaiquan.memoremind.nativeapp.data.model.TimelineDraft
 import com.zbaiquan.memoremind.nativeapp.data.network.ApiException
 import com.zbaiquan.memoremind.nativeapp.di.AppContainer
+import com.zbaiquan.memoremind.nativeapp.feature.asr.SpeechEngine
+import com.zbaiquan.memoremind.nativeapp.feature.asr.SpeechEngineFactory
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** 录入流程共享 ViewModel（提醒 / 时间线双模式） */
-class InputViewModel(private val container: AppContainer) : ViewModel() {
+class InputViewModel(app: Application, private val container: AppContainer) :
+    AndroidViewModel(app) {
 
     enum class Mode { REMINDER, TIMELINE }
 
@@ -36,6 +42,93 @@ class InputViewModel(private val container: AppContainer) : ViewModel() {
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
+
+    // ---- 语音识别 ----
+    private val speechEngine: SpeechEngine by lazy {
+        SpeechEngineFactory.create(
+            context = app,
+            prefs = container.appPrefs,
+            modelManager = container.asrModelManager,
+            runtimeManager = container.nativeRuntimeManager,
+            scope = viewModelScope,
+        )
+    }
+
+    /** 合并 runtime + model 下载进度：null = 未下载；0..1 = 下载中 */
+    val asrDownloadProgress = combine(
+        container.nativeRuntimeManager.downloadProgress,
+        container.asrModelManager.downloadProgress,
+    ) { rtProg, modelProg ->
+        val rtTotal = AppConfig.ASR_RUNTIME_EXPECTED_SIZES.values.sum()
+        val modelTotal = AppConfig.ASR_MODEL_EXPECTED_SIZES.values.sum()
+        val grand = (rtTotal + modelTotal).coerceAtLeast(1L)
+        when {
+            rtProg != null -> (rtProg * rtTotal / grand).coerceIn(0f, 1f)
+            modelProg != null -> (rtTotal.toFloat() / grand + modelProg * modelTotal / grand)
+                .coerceIn(0f, 1f)
+            else -> null
+        }
+    }
+
+    private val _asrPreparing = MutableStateFlow(false)
+    val asrPreparing = _asrPreparing.asStateFlow()
+
+    private val _asrListening = MutableStateFlow(false)
+    val asrListening = _asrListening.asStateFlow()
+
+    private val _asrError = MutableStateFlow<String?>(null)
+    val asrError = _asrError.asStateFlow()
+
+    init {
+        speechEngine.onResult = { text, isFinal ->
+            if (isFinal) {
+                val current = _rawText.value
+                _rawText.value = if (current.isBlank()) text else "$current$text"
+                stopVoiceInput()
+            } else {
+                // 中间结果暂存，不写入输入框（避免与用户输入冲突）
+            }
+        }
+        speechEngine.onError = { msg ->
+            _asrError.value = msg
+            _asrListening.value = false
+        }
+    }
+
+    fun consumeAsrError() {
+        _asrError.value = null
+    }
+
+    /** 切换语音输入：未在识别则开始（先 ensureReady 下载），正在识别则停止 */
+    fun toggleVoiceInput() {
+        if (_asrListening.value) {
+            stopVoiceInput()
+            return
+        }
+        if (_asrPreparing.value) return
+        viewModelScope.launch {
+            _asrPreparing.value = true
+            val ready = speechEngine.ensureReady()
+            if (!ready) {
+                _asrError.value = "语音识别资源下载失败，请检查网络后重试"
+                _asrPreparing.value = false
+                return@launch
+            }
+            _asrPreparing.value = false
+            _asrListening.value = true
+            speechEngine.start()
+        }
+    }
+
+    fun stopVoiceInput() {
+        speechEngine.stop()
+        _asrListening.value = false
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        speechEngine.release()
+    }
 
     fun setMode(mode: Mode) {
         _mode.value = mode

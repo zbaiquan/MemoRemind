@@ -1,5 +1,9 @@
 package com.zbaiquan.memoremind.nativeapp.feature.input
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,11 +18,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -37,7 +43,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -47,7 +56,7 @@ import kotlinx.coroutines.launch
 @Composable
 private fun inputViewModel(nav: NavHostController, container: AppContainer): InputViewModel {
     val parentEntry = remember(nav.currentBackStackEntry) { nav.getBackStackEntry("input_flow") }
-    return viewModel(parentEntry) { InputViewModel(container) }
+    return viewModel(parentEntry) { InputViewModel(container.app, container) }
 }
 
 /** 录入 Tab：文本录入 + AI 解析 + 手动添加 */
@@ -59,13 +68,35 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
     val rawText by vm.rawText.collectAsStateWithLifecycle()
     val parsing by vm.parsing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val asrPreparing by vm.asrPreparing.collectAsStateWithLifecycle()
+    val asrListening by vm.asrListening.collectAsStateWithLifecycle()
+    val asrDownloadProgress by vm.asrDownloadProgress.collectAsStateWithLifecycle(initialValue = null)
+    val asrError by vm.asrError.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            vm.toggleVoiceInput()
+        } else {
+            scope.launch { snackbar.showSnackbar("需要录音权限才能使用语音输入") }
+        }
+    }
 
     LaunchedEffect(message) {
         message?.let {
             snackbar.showSnackbar(it)
             vm.consumeMessage()
+        }
+    }
+
+    LaunchedEffect(asrError) {
+        asrError?.let {
+            snackbar.showSnackbar(it)
+            vm.consumeAsrError()
         }
     }
 
@@ -110,15 +141,65 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
                 },
             )
 
+            // 语音下载/识别状态条
+            if (asrPreparing && asrDownloadProgress != null) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { asrDownloadProgress!! },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "正在下载语音识别资源 ${(asrDownloadProgress!! * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else if (asrPreparing) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "正在准备语音识别…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = {
-                    scope.launch { snackbar.showSnackbar("语音识别模块开发中") }
-                }) {
-                    Icon(Icons.Default.Mic, contentDescription = "语音输入")
+                if (asrListening) {
+                    IconButton(onClick = { vm.stopVoiceInput() }) {
+                        Icon(
+                            Icons.Default.Stop,
+                            contentDescription = "停止录音",
+                            tint = Color.Red,
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                vm.toggleVoiceInput()
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        enabled = !asrPreparing,
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = "语音输入")
+                    }
                 }
             }
 
@@ -138,7 +219,7 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = rawText.isNotBlank() && !parsing,
+                enabled = rawText.isNotBlank() && !parsing && !asrListening,
             ) {
                 if (parsing) {
                     CircularProgressIndicator(
@@ -163,6 +244,7 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
                     nav.navigate("input/confirm")
                 },
                 modifier = Modifier.fillMaxWidth(),
+                enabled = !asrListening,
             ) { Text("手动添加一条") }
         }
     }

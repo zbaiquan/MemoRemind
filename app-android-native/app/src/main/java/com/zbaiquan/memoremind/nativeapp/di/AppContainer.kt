@@ -25,7 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 /** 手写依赖容器（不用 Hilt，降低接入风险） */
-class AppContainer(private val app: Application) {
+class AppContainer(val app: Application) {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 

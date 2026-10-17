@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 @Composable
 private fun inputViewModel(nav: NavHostController, container: AppContainer): InputViewModel {
     val parentEntry = remember(nav.currentBackStackEntry) { nav.getBackStackEntry("input_flow") }
-    return viewModel(parentEntry) { InputViewModel(container) }
+    return viewModel(parentEntry) { InputViewModel(container.app, container) }
 }
 
 /** 草稿确认页：编辑草稿 + 批量创建 */
