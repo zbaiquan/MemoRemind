@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 /** 语音识别引擎统一抽象：端侧离线（sherpa-onnx）或系统识别服务 */
 interface SpeechEngine {
 
-    /** 引擎当前是否可用（端侧 = 模型已下载；系统 = ROM 提供识别服务） */
+    /** 引擎当前是否可用（端侧 = runtime+模型已就绪；系统 = ROM 提供识别服务） */
     val isAvailable: Boolean
 
     /** 识别结果回调：(text, isFinal)，主线程 */
@@ -25,6 +25,12 @@ interface SpeechEngine {
 
     /** 错误回调（中文提示），主线程 */
     var onError: ((String) -> Unit)?
+
+    /**
+     * 首次使用前调用：下载运行时所需资源（端侧 = onnxruntime/jni + 模型文件；系统 = 无操作）。
+     * @return true 表示已就绪
+     */
+    suspend fun ensureReady(): Boolean = isAvailable
 
     fun start()
     fun stop()
@@ -36,9 +42,11 @@ class NativeSpeechEngine(
     context: Context,
     // 需在 isAvailable getter 中访问，因此必须声明为属性（构造参数在 getter 中不可见）
     private val modelManager: AsrModelManager,
+    private val runtimeManager: NativeRuntimeManager,
 ) : SpeechEngine {
 
-    override val isAvailable: Boolean get() = modelManager.isModelReady()
+    override val isAvailable: Boolean
+        get() = runtimeManager.isRuntimeReady() && modelManager.isModelReady()
 
     override var onResult: ((String, Boolean) -> Unit)? = null
     override var onError: ((String) -> Unit)? = null
@@ -46,9 +54,16 @@ class NativeSpeechEngine(
     private val service = NativeAsrService(
         context = context.applicationContext,
         modelManager = modelManager,
+        runtimeManager = runtimeManager,
         onResult = { text, isFinal -> onResult?.invoke(text, isFinal) },
         onError = { msg -> onError?.invoke(msg) },
     )
+
+    override suspend fun ensureReady(): Boolean {
+        val rtOk = runtimeManager.ensureRuntime()
+        val modelOk = modelManager.ensureModel()
+        return rtOk && modelOk
+    }
 
     override fun start() {
         service.start()
@@ -208,6 +223,7 @@ object SpeechEngineFactory {
         context: Context,
         prefs: AppPrefs,
         modelManager: AsrModelManager,
+        runtimeManager: NativeRuntimeManager,
         scope: CoroutineScope,
     ): SpeechEngine {
         if (collectJob == null) {
@@ -221,7 +237,7 @@ object SpeechEngineFactory {
         }
         return when (currentEngine) {
             ENGINE_SYSTEM -> SystemSpeechEngine(context)
-            else -> NativeSpeechEngine(context, modelManager)
+            else -> NativeSpeechEngine(context, modelManager, runtimeManager)
         }
     }
 }

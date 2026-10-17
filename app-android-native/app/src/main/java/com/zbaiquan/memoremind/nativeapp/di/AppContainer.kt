@@ -11,6 +11,8 @@ import com.zbaiquan.memoremind.nativeapp.data.repository.AuthRepository
 import com.zbaiquan.memoremind.nativeapp.data.repository.ConfigRepository
 import com.zbaiquan.memoremind.nativeapp.data.repository.ReminderRepository
 import com.zbaiquan.memoremind.nativeapp.data.repository.TimelineRepository
+import com.zbaiquan.memoremind.nativeapp.feature.asr.AsrModelManager
+import com.zbaiquan.memoremind.nativeapp.feature.asr.NativeRuntimeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +46,10 @@ class AppContainer(private val app: Application) {
     val reminderRepository = ReminderRepository(apiClient)
     val timelineRepository = TimelineRepository(apiClient)
     val configRepository = ConfigRepository(apiClient)
+
+    /** 端侧语音识别：模型文件与推理 runtime 均首次使用时下载（不内置 APK） */
+    val asrModelManager = AsrModelManager(app)
+    val nativeRuntimeManager = NativeRuntimeManager(app)
 
     private val _loggedIn = MutableStateFlow(tokenStore.readToken() != null)
     val loggedIn: StateFlow<Boolean> = _loggedIn

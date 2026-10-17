@@ -147,7 +147,7 @@ class OnlineRecognizer(
 
     companion object {
         init {
-            System.loadLibrary("sherpa-onnx-jni")
+            SherpaNativeLoader.load()
         }
 
         @JvmStatic

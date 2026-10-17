@@ -36,6 +36,7 @@ import kotlin.concurrent.thread
 class NativeAsrService(
     private val context: Context,
     private val modelManager: AsrModelManager,
+    private val runtimeManager: NativeRuntimeManager,
     private val onResult: (text: String, isFinal: Boolean) -> Unit,
     private val onError: (String) -> Unit,
 ) {
@@ -59,8 +60,8 @@ class NativeAsrService(
     @Volatile
     private var initialized = false
 
-    /** 模型文件是否已就绪 */
-    fun isModelReady(): Boolean = modelManager.isModelReady()
+    /** 模型与推理 runtime 是否均已就绪 */
+    fun isReady(): Boolean = runtimeManager.isRuntimeReady() && modelManager.isModelReady()
 
     private fun postResult(text: String, isFinal: Boolean) {
         mainHandler.post { onResult(text, isFinal) }
@@ -76,6 +77,10 @@ class NativeAsrService(
      */
     private fun ensureAvailable(): Boolean {
         if (initialized && recognizer != null) return true
+        if (!runtimeManager.isRuntimeReady()) {
+            Log.w(TAG, "推理 runtime 未就绪: ${runtimeManager.runtimeDir.absolutePath}")
+            return false
+        }
         if (!modelManager.isModelReady()) {
             Log.w(TAG, "模型文件未就绪: ${modelManager.modelDir.absolutePath}")
             return false

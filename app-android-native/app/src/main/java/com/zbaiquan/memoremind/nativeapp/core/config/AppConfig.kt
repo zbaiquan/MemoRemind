@@ -36,4 +36,14 @@ object AppConfig {
         "tokens.txt" to 14_336L,
         "bbpe.model" to 256_000L,
     )
+
+    // ---- 端侧语音识别推理 Runtime（onnxruntime + sherpa-jni）----
+    // release 包不内置这两个 .so（合计 ~26MB，会让 APK 超 12MB），首次使用语音识别时
+    // 从同一个 asr-model-v1 Release 下载到 filesDir/native-libs/。
+    // sherpa-onnx 1.13.8 arm64-v8a 提取（jni.so NEEDED 仅含 onnxruntime，无 c-api/cxx-api）。
+    val ASR_RUNTIME_FILES = listOf("libonnxruntime.so", "libsherpa-onnx-jni.so")
+    val ASR_RUNTIME_EXPECTED_SIZES = mapOf(
+        "libonnxruntime.so" to 22_249_560L,
+        "libsherpa-onnx-jni.so" to 4_771_760L,
+    )
 }

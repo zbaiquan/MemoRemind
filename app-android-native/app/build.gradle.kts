@@ -48,8 +48,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // 开启 R8 全量混淆 + 资源裁剪：原生 dex 从未混淆的 48MB 降到 ~8MB
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (useReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -115,13 +116,15 @@ dependencies {
 // sherpa-onnx JNI 原生库下载（对齐 app-cross-platform 的 downloadSherpaOnnxJni）
 // ----------------------------------------------------------------------------
 // 端侧语音识别（feature/asr）依赖 com.k2fsa.sherpa.onnx.* Kotlin 绑定，
-// 这些类通过 JNI 调用 libsherpa-onnx-jni.so；该库运行时还依赖
-// libonnxruntime.so 与 libc++_shared.so（Flutter 版由 sherpa_onnx 插件提供，
-// 原生版需自行携带）。统一从 sherpa-onnx 官方 Android 发布包提取
-// arm64-v8a 全部 .so 到 src/main/jniLibs/arm64-v8a/。该目录已入 .gitignore，不入库。
+// 这些类通过 JNI 调用 libsherpa-onnx-jni.so；该库运行时还依赖 libonnxruntime.so
+// （经 readelf 确认 jni.so 的 NEEDED 仅含 libonnxruntime.so，c-api/cxx-api 不被使用）。
+// 从 sherpa-onnx 官方 Android 发布包只提取这两个 .so 到 src/debug/jniLibs/arm64-v8a/
+// （debug 构建方便本地调试；release 不打包，运行时由 NativeRuntimeManager 下载）。
+// 该目录已入 .gitignore，不入库。
 // ============================================================================
 val sherpaOnnxVersion = "1.13.8"
-val sherpaJniLibsDir = file("src/main/jniLibs/arm64-v8a")
+// 只打进 debug 包（release 不携带，改为运行时下载，控制 APK 体积 ≤12MB）
+val sherpaJniLibsDir = file("src/debug/jniLibs/arm64-v8a")
 
 // 执行外部命令的辅助函数（ProcessBuilder，兼容 Gradle Kotlin DSL）
 fun runCommand(vararg args: String) {
@@ -158,12 +161,15 @@ val downloadSherpaOnnxJni by tasks.registering {
             "./jniLibs/arm64-v8a",
         )
         val extractedDir = file("$tmpDir/jniLibs/arm64-v8a")
-        val soFiles = extractedDir.listFiles { f -> f.extension == "so" }?.toList().orEmpty()
+        // 只保留推理必需的两个库：libonnxruntime.so + libsherpa-onnx-jni.so。
+        // libsherpa-onnx-c-api.so / cxx-api.so 不被 jni.so 依赖，剔除可减 ~4.7MB。
+        val keepNames = setOf("libonnxruntime.so", "libsherpa-onnx-jni.so")
+        val soFiles = extractedDir.listFiles { f -> f.name in keepNames }?.toList().orEmpty()
         if (soFiles.none { it.name == "libsherpa-onnx-jni.so" }) {
             throw GradleException("发布包中未找到 arm64-v8a 的 libsherpa-onnx-jni.so: ${extractedDir.absolutePath}")
         }
         if (soFiles.none { it.name == "libonnxruntime.so" }) {
-            logger.warn("发布包中未找到 libonnxruntime.so，运行时可能缺少 onnxruntime，请检查发布包结构")
+            throw GradleException("发布包中未找到 arm64-v8a 的 libonnxruntime.so: ${extractedDir.absolutePath}")
         }
         sherpaJniLibsDir.mkdirs()
         // 用 File.resolve 替代两参数 file()：Gradle 8.x 中 file(Object, PathValidation)
