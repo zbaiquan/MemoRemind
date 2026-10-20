@@ -53,6 +53,7 @@ import androidx.navigation.NavController
 import com.zbaiquan.memoremind.nativeapp.BuildConfig
 import com.zbaiquan.memoremind.nativeapp.di.AppContainer
 import com.zbaiquan.memoremind.nativeapp.feature.update.UpdateManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** "我的" Tab：用户卡片 + 设置列表 */
@@ -285,8 +286,13 @@ fun ProfileScreen(nav: NavController, container: AppContainer) {
                 TextButton(onClick = {
                     showLogoutConfirm = false
                     scope.launch {
-                        container.logout()
-                        // MainActivity 监听 loggedIn 变化自动回登录页
+                        try {
+                            container.logout()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // 任何异常不得杀死进程；MainActivity 监听 loggedIn 自动回登录页
+                        }
                     }
                 }) { Text("确定") }
             },

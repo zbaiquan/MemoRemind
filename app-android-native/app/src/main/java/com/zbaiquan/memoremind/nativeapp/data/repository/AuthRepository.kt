@@ -5,6 +5,7 @@ import com.zbaiquan.memoremind.nativeapp.data.model.RegisterResult
 import com.zbaiquan.memoremind.nativeapp.data.model.UserInfo
 import com.zbaiquan.memoremind.nativeapp.data.network.ApiClient
 import com.zbaiquan.memoremind.nativeapp.data.network.ApiException
+import kotlinx.coroutines.CancellationException
 
 class AuthRepository(private val api: ApiClient) {
 
@@ -34,11 +35,13 @@ class AuthRepository(private val api: ApiClient) {
 
     suspend fun me(): UserInfo = UserInfo.fromJson(api.dataMap(api.call { me() }))
 
-    /** 登出失败不应阻塞本地清理 */
+    /** 登出失败不应阻塞本地清理：捕获所有异常，避免未受检异常穿透导致进程崩溃 */
     suspend fun logout() {
         try {
             api.call { logout() }
-        } catch (_: ApiException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 }

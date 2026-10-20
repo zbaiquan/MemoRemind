@@ -97,8 +97,8 @@ class AppContainer(val app: Application) {
     }
 
     private fun readCachedUser(): UserInfo? {
-        val raw = tokenStore.readUserJson() ?: return null
         return try {
+            val raw = tokenStore.readUserJson() ?: return null
             val o = JSONObject(raw)
             UserInfo(
                 id = o.optLong("id"),
