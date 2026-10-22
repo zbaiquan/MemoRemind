@@ -9,6 +9,10 @@ __pycache__/
 .venv/
 venv/
 env/
+# MCP 服务器独立虚拟环境（mcp 依赖与后端 fastapi 冲突，必须隔离）
+backend-python/mcp_server/.venv/
+# MCP 服务器本地配置（含后端地址与登录账号密码，禁止提交）
+backend-python/mcp_server/config.local.json
 
 # 环境变量（含数据库密码、API Key 等敏感信息，禁止提交）
 .env

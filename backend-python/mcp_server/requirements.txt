@@ -1,0 +1,5 @@
+# MemoRemind MCP 服务器独立依赖
+# 注意: 必须使用独立虚拟环境安装, 不要装进后端 .venv
+# （mcp 依赖新版 starlette/pydantic, 与后端 fastapi==0.115.0 冲突）
+mcp>=1.2.0,<2.0.0
+httpx>=0.27.0
