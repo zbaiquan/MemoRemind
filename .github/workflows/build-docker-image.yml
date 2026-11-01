@@ -45,6 +45,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # 构建并推送到 GHCR（主渠道，稳定）
+      # provenance: false 禁用 OCI provenance 清单，避免阿里云 ACR 个人版
+      # 报 "unknown manifest class for application/vnd.oci.empty.v1+json"
       - name: Build and push to GHCR
         uses: docker/build-push-action@v6
         id: build
@@ -56,6 +58,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          provenance: false
 
       # 登录阿里云 ACR 并推送镜像
       # 直接复用 metadata 生成的 GHCR 标签列表逐条镜像到 ACR：

@@ -28,6 +28,24 @@ def _as_aware(dt: datetime):
     return dt
 
 
+def _format_delay(delta: timedelta) -> str:
+    """将 timedelta 格式化为人类可读的延迟时长，如「2小时30分钟」「1天3小时」。"""
+    total_seconds = int(delta.total_seconds())
+    if total_seconds < 0:
+        total_seconds = 0
+    days, rem = divmod(total_seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, _ = divmod(rem, 60)
+    parts = []
+    if days > 0:
+        parts.append(f"{days}天")
+    if hours > 0:
+        parts.append(f"{hours}小时")
+    if minutes > 0 or not parts:
+        parts.append(f"{minutes}分钟")
+    return "".join(parts)
+
+
 def _get_retry_config(db: Session) -> dict:
     """从 sys_config 读取重试策略"""
     keys = ["webhook_max_retries", "webhook_retry_interval"]
@@ -378,10 +396,18 @@ def recover_missed_reminders() -> dict:
             # ---- 构建补推话术 ----
             title, content = format_reminder_content(task)
             remind_time_str = task.main_remind_time.strftime("%Y-%m-%d %H:%M")
-            title = f"⚠️ 补推提醒: {task.title}"
+            # 计算延迟时长（补推时刻 - 原定提醒时刻）
+            delay_delta = now - task.main_remind_time
+            delay_human = _format_delay(delay_delta)
+            now_str = now.strftime("%Y-%m-%d %H:%M")
+            title = f"⚠️ 补推提醒(已延迟{delay_human}): {task.title}"
             content = (
-                f"**该提醒原定 {remind_time_str} 触发**\n"
-                f"因服务离线未能及时推送，现补推如下：\n\n"
+                f"**⚠️ 这是一条补推提醒**\n"
+                f"- 原定提醒时间：{remind_time_str}\n"
+                f"- 实际补推时间：{now_str}\n"
+                f"- 延迟：{delay_human}\n"
+                f"- 原因：服务离线期间未能及时推送\n\n"
+                f"---\n\n"
                 f"{content}"
             )
 
