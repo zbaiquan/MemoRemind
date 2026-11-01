@@ -23,6 +23,7 @@ from app.services import (
     get_registration_config,
 )
 from app.utils.email_sender import send_email
+from app.utils.common import extract_session_token
 
 router = APIRouter(tags=["认证"])
 logger = logging.getLogger(__name__)
@@ -59,7 +60,10 @@ async def login(
     token = create_session(user.id)
 
     if _json_request(request):
-        return JSONResponse({"success": True, "token": token})
+        # SPA 场景：同时下发 Cookie，保证后续请求可直接鉴权
+        response = JSONResponse({"success": True, "token": token})
+        response.set_cookie(key="session_token", value=token, httponly=True, max_age=86400 * 7, samesite="lax")
+        return response
 
     response = RedirectResponse(url="/", status_code=303)
     response.set_cookie(key="session_token", value=token, httponly=True, max_age=86400 * 7)
@@ -121,7 +125,9 @@ async def register(
     # 不需要验证，直接登录
     token = create_session(user.id)
     if _json_request(request):
-        return JSONResponse({"success": True, "token": token})
+        response = JSONResponse({"success": True, "token": token})
+        response.set_cookie(key="session_token", value=token, httponly=True, max_age=86400 * 7, samesite="lax")
+        return response
     response = RedirectResponse(url="/", status_code=303)
     response.set_cookie(key="session_token", value=token, httponly=True, max_age=86400 * 7)
     return response
@@ -145,7 +151,7 @@ async def verify_email(
 @router.post("/logout")
 async def logout(request: Request):
     """退出登录"""
-    token = request.cookies.get("session_token", "")
+    token = extract_session_token(request)
     if token:
         destroy_session(token)
 
@@ -163,7 +169,7 @@ async def get_current_user_info(
     db: Session = Depends(get_db),
 ):
     """获取当前登录用户信息"""
-    token = request.cookies.get("session_token", "")
+    token = extract_session_token(request)
     user_id = get_user_by_token(token)
     if not user_id:
         raise HTTPException(status_code=401, detail="未登录")

@@ -76,6 +76,12 @@ class Settings:
     )
     CELERY_WORKER_CONCURRENCY: int = int(os.getenv("CELERY_WORKER_CONCURRENCY", "2"))
 
+    # ---------- 漏提醒补推 ----------
+    # 服务重启时回溯的天数，超过该窗口的过期提醒不再补推（避免补发太久远的提醒）
+    MISSED_REMINDER_LOOKBACK_DAYS: int = int(os.getenv("MISSED_REMINDER_LOOKBACK_DAYS", "7"))
+    # 单次启动补推的最大数量，防止极端情况下批量推送风暴
+    MISSED_REMINDER_MAX_BATCH: int = int(os.getenv("MISSED_REMINDER_MAX_BATCH", "50"))
+
     # ---------- Admin ----------
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")

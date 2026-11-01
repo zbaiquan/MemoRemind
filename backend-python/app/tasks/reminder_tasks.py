@@ -3,7 +3,7 @@
 包含主提醒、前置提醒、推送重试逻辑
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from celery import Task
 from sqlalchemy.orm import Session
@@ -297,3 +297,140 @@ def revoke_reminder_task(task: ReminderTask):
             logger.info(f"已撤销前置提醒任务: celery_id={task.pre_celery_task_id}")
         except Exception as e:
             logger.warning(f"撤销前置提醒任务失败: {e}")
+
+
+def recover_missed_reminders() -> dict:
+    """
+    扫描已过期但未成功推送的 pending 提醒，进行补推。
+
+    适用场景：服务器关机 / 服务掉线期间，Celery ETA 任务可能因
+    Redis 未持久化或容器重建而丢失，导致提醒漏发。服务重启后调用
+    本函数，将漏发的提醒以「补推」话术重新推送。
+
+    幂等性保证：
+      1. 通过 push_logs 表判断是否已有成功的主提醒推送记录；
+      2. 通过 Redis 投递权 (_claim_delivery) 防止与可能仍存活的
+         Celery ETA 任务重复推送。
+
+    边界：
+      - 仅回溯 MISSED_REMINDER_LOOKBACK_DAYS 天内的过期提醒，
+        避免补发过于久远的提醒；
+      - 单次最多补推 MISSED_REMINDER_MAX_BATCH 条，防止推送风暴。
+
+    Returns:
+        dict: {success, recovered, skipped, failed, total}
+    """
+    from app.config import settings
+
+    db = SessionLocal()
+    now = datetime.now()
+    lookback_days = settings.MISSED_REMINDER_LOOKBACK_DAYS
+    max_batch = settings.MISSED_REMINDER_MAX_BATCH
+    cutoff = now - timedelta(days=lookback_days)
+
+    try:
+        # 查询：pending 状态、主提醒时间已过且在回溯窗口内
+        missed_tasks = (
+            db.query(ReminderTask)
+            .filter(
+                ReminderTask.status == "pending",
+                ReminderTask.main_remind_time < now,
+                ReminderTask.main_remind_time >= cutoff,
+            )
+            .order_by(ReminderTask.main_remind_time.asc())
+            .limit(max_batch)
+            .all()
+        )
+
+        recovered = 0
+        skipped = 0
+        failed = 0
+
+        for task in missed_tasks:
+            # ---- 幂等检查 1：已有成功的主提醒推送记录 ----
+            success_log = (
+                db.query(PushLog)
+                .filter(
+                    PushLog.task_id == task.id,
+                    PushLog.remind_type == "main",
+                    PushLog.status == "success",
+                )
+                .first()
+            )
+            if success_log:
+                task.status = "completed"
+                skipped += 1
+                continue
+
+            # ---- 获取用户 ----
+            user = db.query(User).filter(User.id == task.user_id).first()
+            if not user or not user.webhook_url:
+                logger.warning(f"补推跳过：用户无 WebHook 配置 task_id={task.id}")
+                task.status = "failed"
+                failed += 1
+                continue
+
+            # ---- 幂等检查 2：领取投递权，防止与存活的 Celery ETA 重复推送 ----
+            if not _claim_delivery(task, "main"):
+                skipped += 1
+                continue
+
+            # ---- 构建补推话术 ----
+            title, content = format_reminder_content(task)
+            remind_time_str = task.main_remind_time.strftime("%Y-%m-%d %H:%M")
+            title = f"⚠️ 补推提醒: {task.title}"
+            content = (
+                f"**该提醒原定 {remind_time_str} 触发**\n"
+                f"因服务离线未能及时推送，现补推如下：\n\n"
+                f"{content}"
+            )
+
+            # ---- 推送 ----
+            try:
+                pusher = get_webhook_pusher_for_user(user)
+                success, error_msg, response_body = pusher.push(title, content)
+            except ValueError as e:
+                logger.warning(f"补推失败：用户未配置 WebHook task_id={task.id}, err={e}")
+                success, error_msg, response_body = False, str(e), ""
+
+            # ---- 记录推送日志 ----
+            push_log = PushLog(
+                task_id=task.id,
+                remind_type="main",
+                push_time=datetime.now(),
+                push_content=f"{title}\n{content}",
+                webhook_url=user.webhook_url,
+                status="success" if success else "failed",
+                error_message=error_msg if not success else None,
+                retry_count=0,
+                response_body=response_body,
+            )
+            db.add(push_log)
+
+            if success:
+                task.status = "completed"
+                recovered += 1
+                logger.info(f"补推提醒成功: task_id={task.id}, title={task.title}")
+            else:
+                task.status = "failed"
+                failed += 1
+                logger.error(f"补推提醒失败: task_id={task.id}, error={error_msg}")
+
+        db.commit()
+        logger.info(
+            f"漏提醒补推完成: 总数={len(missed_tasks)}, "
+            f"补推成功={recovered}, 跳过={skipped}, 失败={failed}"
+        )
+        return {
+            "success": True,
+            "recovered": recovered,
+            "skipped": skipped,
+            "failed": failed,
+            "total": len(missed_tasks),
+        }
+    except Exception as e:
+        db.rollback()
+        logger.error(f"漏提醒补推异常: {e}", exc_info=True)
+        return {"success": False, "error": str(e)}
+    finally:
+        db.close()

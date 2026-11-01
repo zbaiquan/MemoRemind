@@ -11,6 +11,22 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+def extract_session_token(request) -> str:
+    """从请求中提取会话令牌。
+
+    优先读取 Cookie ``session_token``（服务端渲染页面与同源 SPA 走这条），
+    其次读取 ``Authorization: Bearer <token>``（跨域部署的 SPA 使用）。
+    """
+    token = request.cookies.get("session_token", "")
+    if token:
+        return token
+
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    return ""
+
+
 def get_timezone() -> ZoneInfo:
     """获取配置的时区"""
     try:

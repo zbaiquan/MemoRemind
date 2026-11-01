@@ -22,7 +22,7 @@ from app.services import (
     delete_reminder_task,
     get_push_logs,
 )
-from app.utils.common import parse_datetime_str
+from app.utils.common import parse_datetime_str, extract_session_token
 
 router = APIRouter(prefix="/api/reminders", tags=["提醒任务"])
 
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 def get_current_user_id(request: Request) -> int:
     """获取当前登录用户 ID"""
-    token = request.cookies.get("session_token", "")
+    token = extract_session_token(request)
     user_id = get_user_by_token(token)
     if not user_id:
         raise HTTPException(status_code=401, detail="未登录")

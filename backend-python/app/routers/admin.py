@@ -18,6 +18,7 @@ from app.services import (
     get_user_by_email,
     register_user,
 )
+from app.utils.common import extract_session_token
 
 router = APIRouter(prefix="/api/admin", tags=["管理员"])
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 def require_admin(request: Request, db: Session) -> int:
     """校验当前用户是否为管理员，返回 user_id"""
-    token = request.cookies.get("session_token", "")
+    token = extract_session_token(request)
     user_id = get_user_by_token(token)
     if not user_id:
         raise HTTPException(status_code=401, detail="未登录")

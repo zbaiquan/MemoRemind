@@ -17,6 +17,7 @@ from app.services import (
     get_platform_llm_config,
     get_webhook_config,
 )
+from app.utils.common import extract_session_token
 
 router = APIRouter(prefix="/api/config", tags=["系统配置"])
 
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 def get_current_user_id(request: Request) -> int:
     """获取当前登录用户 ID"""
-    token = request.cookies.get("session_token", "")
+    token = extract_session_token(request)
     user_id = get_user_by_token(token)
     if not user_id:
         raise HTTPException(status_code=401, detail="未登录")

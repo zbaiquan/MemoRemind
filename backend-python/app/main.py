@@ -48,6 +48,15 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"数据库初始化失败: {e}")
 
+    # 漏提醒补推：服务启动时扫描已过期但未成功推送的 pending 提醒并补推。
+    # 用于服务器关机/服务掉线期间漏掉的提醒。失败不影响服务启动。
+    try:
+        from app.tasks.reminder_tasks import recover_missed_reminders
+        result = recover_missed_reminders()
+        logger.info(f"启动漏提醒补推完成: {result}")
+    except Exception as e:
+        logger.error(f"启动漏提醒补推失败: {e}", exc_info=True)
+
     logger.info("应用启动完成")
     yield
     # 关闭时执行
