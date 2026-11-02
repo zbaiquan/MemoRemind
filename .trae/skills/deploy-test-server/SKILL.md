@@ -40,10 +40,17 @@ description: Deploy latest MemoRemind code to the LAN test server via SSH git sy
 - 远程源: 服务器 origin = gitee(国内直连快); GitHub 仅作备份, 服务器不从中拉取
 - 编排: `<repo_dir>/backend-python/docker/docker-compose.yml`, 项目名 memoremind,
   容器 memoremind-fastapi / memoremind-celery-beat / memoremind-celery-worker
-- 端口映射只写 "8066:8066": 该 Docker 已开 ip6tables 自动双栈, 加 [::] 映射会自冲突报 port is already allocated
+- 端口映射只写 `"127.0.0.1:8066:8066"`: 服务只对宿主机回环开放, 公网访问统一走
+  Nginx Proxy Manager 反代(NPM 与本服务同在 1panel-network, 代理目标写容器名
+  `memoremind-fastapi:8066`)。若写回 `"8066:8066"`, Docker 会自动同时绑定
+  IPv4+IPv6, 公网 IPv6 可直达本服务, 已收敛, 勿改回
+- 健康检查经 SSH 在**服务器本地**执行 `curl http://127.0.0.1:8066/health`
+  (部署机无法直连回环端口); 脚本已改为在 SSH 会话内发起, 不要改回本机 urllib
+- `APP_SECRET_KEY` 从服务器 `.env` 读取(不入库); 改动该值会使各端 JWT 失效, 需重新登录
 - IPv6 公网地址为运营商动态分配, 健康检查只走 IPv4; 若需 v6 验证先 SSH 查 `ip -6 addr show scope global`
 
 ## 何时不要用
 
 - 改了 docker-compose.yml 端口/网络结构或 .env: 脚本会照跑, 但需额外人工核对防火墙(ip6tables ONEPANEL_INPUT 放行)
+- 改了 `APP_SECRET_KEY`: 会导致各端已登录令牌全部失效, 部署后必须提醒用户重新登录
 - 数据库结构变更: 部署后提醒用户执行对应迁移/初始化 SQL

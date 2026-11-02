@@ -12,7 +12,6 @@ import json
 import os
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 import paramiko
@@ -67,7 +66,6 @@ def main() -> None:
 
     host, repo_dir = load_config()
     compose_dir = f"{repo_dir}/backend-python/docker"
-    health_url = f"http://{host}:8066/health"
 
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
@@ -87,24 +85,29 @@ def main() -> None:
             client,
             "docker ps --filter name=memoremind --format '{{.Names}} {{.Status}}'",
         )
-    finally:
-        client.close()
-
-    # 4. 健康检查(最多等 40 秒, 等 healthcheck 通过)
-    print(f"\n健康检查 {health_url} ...", flush=True)
-    last_err = None
-    for _ in range(8):
-        try:
-            with urllib.request.urlopen(health_url, timeout=5) as resp:
-                body = resp.read().decode("utf-8", "replace")
-                if resp.status == 200:
+        # 4. 健康检查(最多等 40 秒, 等 healthcheck 通过)
+        #    服务端口只监听 127.0.0.1, 部署机无法直连, 必须经 SSH 在服务器侧发起
+        print("\n健康检查 http://127.0.0.1:8066/health ...", flush=True)
+        last_err = None
+        for _ in range(8):
+            try:
+                _, stdout, _ = client.exec_command(
+                    "curl -sS -m 5 -w '\\n%{http_code}' http://127.0.0.1:8066/health",
+                    timeout=15,
+                )
+                out = stdout.read().decode("utf-8", "replace").strip()
+                body, _, code = out.rpartition("\n")
+                if code.strip() == "200":
                     print(f"OK: {body}", flush=True)
                     print("\n部署完成。", flush=True)
                     return
-        except Exception as e:  # noqa: BLE001
-            last_err = e
+                last_err = RuntimeError(f"HTTP {code.strip() or '?'}")
+            except Exception as e:  # noqa: BLE001
+                last_err = e
             time.sleep(5)
-    raise SystemExit(f"健康检查失败: {last_err}")
+        raise SystemExit(f"健康检查失败: {last_err}")
+    finally:
+        client.close()
 
 
 if __name__ == "__main__":
