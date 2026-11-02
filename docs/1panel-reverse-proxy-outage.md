@@ -269,7 +269,7 @@ print("backup ->", APP + "/data/data.bak." + stamp)
 con = sqlite3.connect(db)
 cur = con.cursor()
 now = time.strftime("%Y-%m-%d %H:%M:%S")
-OLD_SUFFIX = "旧域名后缀"      # 改成实际后缀, 如 <OWNER>.pw
+OLD_SUFFIX = "旧域名后缀"      # 改成实际后缀, 如 example.pw
 GOOD_CERT = 17                # 改成要指向的有效证书 id
 
 # 2) 删除旧域名的代理站点
@@ -506,7 +506,7 @@ ERROR: Failed to get 6 address: module 'ddns.ip' has no attribute '2409.*_v6'
 
 ```
 ERROR [ddns]: <urlopen error _ssl.c:1132: The handshake operation timed out>
-INFO  [ddns]: *.<OWNER>.xyz[AAAA] address not changed, using cache: 2409:...
+INFO  [ddns]: *.<主域名>[AAAA] address not changed, using cache: 2409:...
 ```
 
 即：外部接口超时 → **回退到本地 cache** → 记录仍指向上次已知地址。
