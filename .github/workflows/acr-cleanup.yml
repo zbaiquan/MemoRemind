@@ -1,0 +1,145 @@
+name: ACR Cleanup (manual)
+
+# 手动清理阿里云 ACR 中本项目镜像的旧 tag。
+# 默认 dry_run=true，只列清单不删除；keep 中的 tag 永远不删。
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只列清单，不删除"
+        type: boolean
+        default: true
+      keep:
+        description: "永远保留的 tag（逗号分隔）"
+        type: string
+        default: "latest,1.2.2-rc2,1.2.1,main"
+
+concurrency:
+  group: acr-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Clean ACR tags
+        env:
+          REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
+          NAMESPACE: ${{ secrets.ALIYUN_ACR_NAMESPACE }}
+          ACR_USER: ${{ secrets.ALIYUN_ACR_USERNAME }}
+          ACR_PASS: ${{ secrets.ALIYUN_ACR_PASSWORD }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          KEEP: ${{ inputs.keep }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$ACR_PASS"
+
+          REG="${REGISTRY#https://}"
+          REG="${REG%/}"
+          if [ -z "$REG" ] || [ -z "$NAMESPACE" ]; then
+            echo "缺少 ALIYUN_ACR_REGISTRY / ALIYUN_ACR_NAMESPACE"; exit 1
+          fi
+          REPO="${NAMESPACE}/<LEGACY_ACR_REPO>"
+          API="https://${REG}/v2/${REPO}"
+          echo "registry=${REG} repo=${REPO} dry_run=${DRY_RUN} keep=${KEEP}"
+
+          # ---------- 1) Bearer token（ACR 不支持 Basic 直连） ----------
+          CHALLENGE=$(curl -s -o /dev/null -D - "https://${REG}/v2/" | tr -d '\r' | grep -i '^www-authenticate:' || true)
+          REALM=$(printf '%s' "$CHALLENGE" | sed -n 's/.*realm="\([^"]*\)".*/\1/p')
+          SERVICE=$(printf '%s' "$CHALLENGE" | sed -n 's/.*service="\([^"]*\)".*/\1/p')
+          if [ -z "$REALM" ]; then echo "未拿到 WWW-Authenticate realm"; exit 1; fi
+          TOKEN=$(curl -s -u "${ACR_USER}:${ACR_PASS}" --get \
+            --data-urlencode "service=${SERVICE}" \
+            --data-urlencode "scope=repository:${REPO}:pull,push" \
+            "$REALM" | jq -r '.token // .access_token // empty')
+          if [ -z "$TOKEN" ]; then echo "换取 token 失败（凭据无该仓库权限或已过期）"; exit 1; fi
+          AUTH=(-H "Authorization: Bearer ${TOKEN}")
+
+          # ---------- 2) 拉全量 tag（跟随 Link 分页） ----------
+          list_tags() {
+            local url="https://${REG}/v2/${REPO}/tags/list?n=100"
+            while [ -n "$url" ]; do
+              local hdr body next
+              hdr=$(mktemp); body=$(mktemp)
+              curl -s -D "$hdr" -o "$body" "${AUTH[@]}" "$url"
+              jq -r '.tags // [] | .[]' "$body"
+              next=$(tr -d '\r' < "$hdr" | sed -n 's/.*<\([^>]*\)>; rel="next".*/\1/p' | head -n1)
+              rm -f "$hdr" "$body"
+              url="$next"
+            done
+          }
+          ALL_TAGS=$(list_tags | sort -u)
+          TOTAL=$(printf '%s\n' "$ALL_TAGS" | sed '/^$/d' | wc -l | tr -d ' ')
+          echo "tag 总数: ${TOTAL}"
+          echo "全量 tag:"; printf '%s\n' "$ALL_TAGS" | sed '/^$/d' | sed 's/^/  - /'
+
+          # ---------- 3) 求差集 ----------
+          KEEP_CLEAN=$(printf '%s' "$KEEP" | tr -d ' ' | tr ',' '\n' | sed '/^$/d')
+          TO_DELETE=$(comm -23 \
+            <(printf '%s\n' "$ALL_TAGS" | sed '/^$/d' | sort) \
+            <(printf '%s\n' "$KEEP_CLEAN" | sort))
+          DEL_COUNT=$(printf '%s\n' "$TO_DELETE" | sed '/^$/d' | wc -l | tr -d ' ')
+          KEEP_COUNT=$(printf '%s\n' "$KEEP_CLEAN" | sed '/^$/d' | wc -l | tr -d ' ')
+          echo "KEEP(${KEEP_COUNT}): $(printf '%s' "$KEEP_CLEAN" | tr '\n' ' ')"
+          echo "待删除(${DEL_COUNT})清单:"
+          printf '%s\n' "$TO_DELETE" | sed '/^$/d' | sed 's/^/  - /'
+
+          if [ "$DRY_RUN" != "false" ]; then
+            echo "DRY_RUN=true：仅列清单，未执行删除"
+            {
+              echo "## ACR dry-run"
+              echo "- registry: \`${REG}\`  repo: \`${REPO}\`"
+              echo "- tag 总数: **${TOTAL}**，待删除: **${DEL_COUNT}**"
+              echo "- keep: \`${KEEP}\`"
+              echo "\`\`\`"
+              printf '%s\n' "$TO_DELETE" | sed '/^$/d'
+              echo "\`\`\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # ---------- 4) 真删：先解析 digest，逐个 DELETE manifest ----------
+          ACCEPT="Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json"
+          digest_of() {
+            curl -s -I -H "$ACCEPT" "${AUTH[@]}" "https://${REG}/v2/${REPO}/manifests/$1" \
+              | tr -d '\r' | sed -n 's/^docker-content-digest: *//Ip' | head -n1
+          }
+          # keep 的 digest 集合：与 keep tag 共用 digest 的 tag 一律不删
+          KEEP_DIGESTS=""
+          while IFS= read -r t; do
+            [ -z "$t" ] && continue
+            d=$(digest_of "$t"); [ -n "$d" ] && KEEP_DIGESTS="${KEEP_DIGESTS}${d}"$'\n'
+          done <<< "$KEEP_CLEAN"
+
+          DELETED=0; SKIPPED=0
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            d=$(digest_of "$tag")
+            if [ -z "$d" ]; then echo "FAIL: ${tag} 无法解析 digest，已停止"; exit 1; fi
+            if printf '%s' "$KEEP_DIGESTS" | grep -qx "$d"; then
+              echo "SKIP: ${tag} 与保留 tag 共用 digest ${d}"
+              SKIPPED=$((SKIPPED+1)); continue
+            fi
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$ACCEPT" "${AUTH[@]}" \
+              "https://${REG}/v2/${REPO}/manifests/${d}")
+            if [ "$code" != "202" ] && [ "$code" != "200" ]; then
+              echo "FAIL: 删除 ${tag} (${d}) 返回 HTTP ${code}，已停止（后续未处理）"
+              if [ "$code" = "405" ] || [ "$code" = "404" ] || [ "$code" = "400" ]; then
+                echo "提示：ACR 个人版可能未开启 v2 删除接口；请改用控制台删除，或补 ALIYUN_ACCESS_KEY_ID/SECRET 走 CR OpenAPI。"
+              fi
+              exit 1
+            fi
+            echo "DELETED: ${tag} (${d})"
+            DELETED=$((DELETED+1))
+          done <<< "$TO_DELETE"
+
+          # ---------- 5) 复查 ----------
+          REMAIN=$(list_tags | sed '/^$/d' | wc -l | tr -d ' ')
+          echo "汇总：删除 ${DELETED}，跳过(共用 digest) ${SKIPPED}，剩余 ${REMAIN}"
+          {
+            echo "## ACR cleanup"
+            echo "- registry: \`${REG}\`  repo: \`${REPO}\`"
+            echo "- 删除: **${DELETED}**，跳过: **${SKIPPED}**，剩余 tag: **${REMAIN}**"
+            echo "- 剩余 tag: \`$(list_tags | sed '/^$/d' | tr '\n' ' ')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
