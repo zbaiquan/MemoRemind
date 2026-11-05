@@ -176,8 +176,13 @@ fun ProfileScreen(nav: NavController, container: AppContainer) {
     // ---- 服务器地址 ----
     if (showServerDialog) {
         var url by remember { mutableStateOf<String?>(null) }
-        val currentUrl by container.appPrefs.baseUrlFlow.collectAsState(initial = "")
-        LaunchedEffect(currentUrl) { if (url == null) url = currentUrl }
+        // initial 必须为 null：若给空串，DataStore 真实值到达前会先把 url 置成 ""，
+        // 之后的真实地址因 url 已非 null 而被忽略，导致输入框始终空白。
+        val currentUrl by container.appPrefs.baseUrlFlow.collectAsState(initial = null)
+        LaunchedEffect(currentUrl) {
+            val saved = currentUrl ?: return@LaunchedEffect
+            if (url == null) url = saved // 仅在用户尚未编辑时回填，不覆盖正在输入的内容
+        }
         AlertDialog(
             onDismissRequest = { showServerDialog = false },
             title = { Text("服务器地址") },
