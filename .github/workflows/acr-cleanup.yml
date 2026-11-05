@@ -57,6 +57,7 @@ jobs:
             "$REALM" | jq -r '.token // .access_token // empty')
           if [ -z "$TOKEN" ]; then echo "换取 token 失败（凭据无该仓库权限或已过期）"; exit 1; fi
           AUTH=(-H "Authorization: Bearer ${TOKEN}")
+          ACCEPT="Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json"
 
           # ---------- 2) 拉全量 tag（跟随 Link 分页） ----------
           list_tags() {
@@ -87,12 +88,33 @@ jobs:
           echo "待删除(${DEL_COUNT})清单:"
           printf '%s\n' "$TO_DELETE" | sed '/^$/d' | sed 's/^/  - /'
 
+          # ---------- 3.5) 容量估算（仅统计，失败不影响流程） ----------
+          # 输出 "层 digest 大小" 行；多架构索引则展开子清单
+          layers_of() {
+            local ref="$1" body idx c
+            body=$(curl -s -H "$ACCEPT" "${AUTH[@]}" "https://${REG}/v2/${REPO}/manifests/${ref}" 2>/dev/null) || return 0
+            idx=$(printf '%s' "$body" | jq -r 'if (.manifests? != null) then .manifests[].digest else empty end' 2>/dev/null || true)
+            if [ -n "$idx" ]; then
+              for c in $idx; do
+                curl -s -H "$ACCEPT" "${AUTH[@]}" "https://${REG}/v2/${REPO}/manifests/${c}" \
+                  | jq -r '(.config | "\(.digest) \(.size)"), (.layers[]? | "\(.digest) \(.size)")' 2>/dev/null || true
+              done
+            else
+              printf '%s' "$body" | jq -r '(.config | "\(.digest) \(.size)"), (.layers[]? | "\(.digest) \(.size)")' 2>/dev/null || true
+            fi
+          }
+          { while IFS= read -r t; do [ -z "$t" ] && continue; layers_of "$t"; done <<< "$KEEP_CLEAN"; } | sort -u -k1,1 > /tmp/keep_layers.txt || true
+          { while IFS= read -r t; do [ -z "$t" ] && continue; layers_of "$t"; done <<< "$TO_DELETE"; } | sort -u -k1,1 > /tmp/del_layers.txt || true
+          FREED_BYTES=$(join -v1 -1 1 -2 1 <(sort -k1,1 /tmp/del_layers.txt) <(sort -k1,1 /tmp/keep_layers.txt) 2>/dev/null | awk '{s+=$2} END{printf "%d", s+0}' || echo 0)
+          echo "预计释放（删除集合独占的 blob）: $(awk -v b="${FREED_BYTES:-0}" 'BEGIN{printf "%.0f MB", b/1048576}')"
+
           if [ "$DRY_RUN" != "false" ]; then
             echo "DRY_RUN=true：仅列清单，未执行删除"
             {
               echo "## ACR dry-run"
               echo "- registry: \`${REG}\`  repo: \`${REPO}\`"
               echo "- tag 总数: **${TOTAL}**，待删除: **${DEL_COUNT}**"
+              echo "- 预计释放（独占 blob）: **$(awk -v b="${FREED_BYTES:-0}" 'BEGIN{printf "%.0f MB", b/1048576}')**"
               echo "- keep: \`${KEEP}\`"
               echo "\`\`\`"
               printf '%s\n' "$TO_DELETE" | sed '/^$/d'
@@ -102,7 +124,6 @@ jobs:
           fi
 
           # ---------- 4) 真删：先解析 digest，逐个 DELETE manifest ----------
-          ACCEPT="Accept: application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json"
           digest_of() {
             curl -s -I -H "$ACCEPT" "${AUTH[@]}" "https://${REG}/v2/${REPO}/manifests/$1" \
               | tr -d '\r' | sed -n 's/^docker-content-digest: *//Ip' | head -n1
