@@ -21,6 +21,9 @@ class AppPrefs {
   // ---- 语音识别引擎 ----
   static const _kSpeechEngine = 'speech_engine';
 
+  // ---- 登录凭据记忆开关（凭据本体在 SecureStore 加密存储） ----
+  static const _kRememberCredentials = 'remember_credentials';
+
   /// 后端地址，统一去掉结尾的斜杠
   String get baseUrl {
     final raw = _prefs.getString(_kBaseUrl);
@@ -92,6 +95,14 @@ class AppPrefs {
 
   Future<void> setSpeechEngine(String engine) =>
       _prefs.setString(_kSpeechEngine, engine);
+
+  // ---- 登录凭据记忆 ----
+
+  bool get rememberCredentials =>
+      _prefs.getBool(_kRememberCredentials) ?? false;
+
+  Future<void> setRememberCredentials(bool value) =>
+      _prefs.setBool(_kRememberCredentials, value);
 
   /// 规范化：去掉结尾斜杠；未写协议时默认补 `http://`
   /// （本应用对接用户自建服务，允许运行期填写 IPv6 / 局域网地址）

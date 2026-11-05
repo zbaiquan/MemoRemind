@@ -23,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.zbaiquan.memoremind.nativeapp.data.network.ApiException
 import com.zbaiquan.memoremind.nativeapp.di.AppContainer
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** 登录页 */
@@ -70,6 +72,7 @@ fun LoginScreen(nav: NavController, container: AppContainer) {
     var serverExpanded by remember { mutableStateOf(false) }
     var serverUrl by remember { mutableStateOf("") }
     var allowRegister by remember { mutableStateOf(true) }
+    var rememberCredentials by remember { mutableStateOf(false) }
 
     val currentBaseUrl by container.appPrefs.baseUrlFlow.collectAsState(initial = "")
     val usingDefaultUrl by container.appPrefs.usingDefaultBaseUrlFlow.collectAsState(initial = false)
@@ -78,12 +81,33 @@ fun LoginScreen(nav: NavController, container: AppContainer) {
         if (!serverExpanded) serverUrl = currentBaseUrl
     }
 
+    // 恢复上次「记住账号密码」的勾选状态与已保存凭据（凭据为加密存储）
+    LaunchedEffect(Unit) {
+        val remembered = container.appPrefs.rememberCredentialsFlow.first()
+        rememberCredentials = remembered
+        if (remembered) {
+            container.credentialStore.load()?.let { (savedUser, savedPassword) ->
+                username = savedUser
+                password = savedPassword
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         try {
             val config = container.authRepository.fetchAuthConfig()
             allowRegister = config.allowPublicRegistration
         } catch (_: Exception) {
             // 获取失败静默，默认显示注册入口
+        }
+    }
+
+    fun setRemember(value: Boolean) {
+        rememberCredentials = value
+        scope.launch {
+            container.appPrefs.setRememberCredentials(value)
+            // 取消勾选立即清除已保存凭据
+            if (!value) container.credentialStore.clear()
         }
     }
 
@@ -97,6 +121,11 @@ fun LoginScreen(nav: NavController, container: AppContainer) {
             try {
                 val token = container.authRepository.login(username.trim(), password)
                 container.onLoginSuccess(token)
+                if (rememberCredentials) {
+                    container.credentialStore.save(username.trim(), password)
+                } else {
+                    container.credentialStore.clear()
+                }
                 nav.navigate("shell") { popUpTo(0) { inclusive = true } }
             } catch (e: ApiException) {
                 snackbar.showSnackbar(e.message)
@@ -231,7 +260,20 @@ fun LoginScreen(nav: NavController, container: AppContainer) {
                 ),
                 keyboardActions = KeyboardActions(onDone = { doLogin() }),
             )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { setRemember(!rememberCredentials) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = rememberCredentials,
+                    onCheckedChange = { setRemember(it) },
+                )
+                Text("记住账号密码", style = MaterialTheme.typography.bodyMedium)
+            }
+            Spacer(Modifier.height(16.dp))
             Button(
                 onClick = { doLogin() },
                 modifier = Modifier.fillMaxWidth(),

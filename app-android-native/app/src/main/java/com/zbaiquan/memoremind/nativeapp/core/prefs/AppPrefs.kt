@@ -23,6 +23,7 @@ class AppPrefs(private val context: Context) {
         val UPDATE_LAST_CHECK = longPreferencesKey("update_last_check_ms")
         val UPDATE_FORCE_BYPASS_DATE = stringPreferencesKey("update_force_bypass_date")
         val SPEECH_ENGINE = stringPreferencesKey("speech_engine")
+        val REMEMBER_CREDENTIALS = booleanPreferencesKey("remember_credentials")
     }
 
     // ---- 服务器地址 ----
@@ -85,6 +86,16 @@ class AppPrefs(private val context: Context) {
 
     suspend fun setSpeechEngine(engine: String) {
         context.dataStore.edit { it[Keys.SPEECH_ENGINE] = engine }
+    }
+
+    // ---- 「记住账号密码」勾选状态（仅开关，凭据本体在 CredentialStore 加密存储） ----
+
+    val rememberCredentialsFlow: Flow<Boolean> = context.dataStore.data.map {
+        it[Keys.REMEMBER_CREDENTIALS] ?: false
+    }
+
+    suspend fun setRememberCredentials(value: Boolean) {
+        context.dataStore.edit { it[Keys.REMEMBER_CREDENTIALS] = value }
     }
 
     companion object {

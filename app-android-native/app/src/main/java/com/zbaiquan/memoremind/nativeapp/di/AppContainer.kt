@@ -3,6 +3,7 @@ package com.zbaiquan.memoremind.nativeapp.di
 import android.app.Application
 import com.zbaiquan.memoremind.nativeapp.core.config.AppConfig
 import com.zbaiquan.memoremind.nativeapp.core.prefs.AppPrefs
+import com.zbaiquan.memoremind.nativeapp.core.prefs.CredentialStore
 import com.zbaiquan.memoremind.nativeapp.core.prefs.TokenStore
 import com.zbaiquan.memoremind.nativeapp.data.model.UserInfo
 import com.zbaiquan.memoremind.nativeapp.data.network.ApiClient
@@ -31,6 +32,9 @@ class AppContainer(val app: Application) {
 
     val appPrefs = AppPrefs(app)
     val tokenStore = TokenStore(app)
+
+    /** 「记住账号密码」凭据（EncryptedSharedPreferences，明文不落盘） */
+    val credentialStore = CredentialStore(app)
 
     /** 当前生效的后端地址（拦截器同步读取；DataStore 变更时刷新） */
     @Volatile

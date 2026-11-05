@@ -22,7 +22,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   bool _obscure = true;
   bool _submitting = false;
+  bool _remember = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _remember = ref.read(appPrefsProvider).rememberCredentials;
+    if (_remember) _restoreSavedCredentials();
+  }
+
+  /// 读取上次保存的账号密码（Keystore 加密存储）并回填
+  Future<void> _restoreSavedCredentials() async {
+    final store = ref.read(secureStoreProvider);
+    final username = await store.readSavedUsername();
+    final password = await store.readSavedPassword();
+    if (!mounted || username == null || password == null) return;
+    _username.text = username;
+    _password.text = password;
+  }
+
+  /// 勾选状态普通存储；取消勾选立即清除加密保存的凭据
+  Future<void> _setRemember(bool value) async {
+    setState(() => _remember = value);
+    await ref.read(appPrefsProvider).setRememberCredentials(value);
+    if (!value) {
+      await ref.read(secureStoreProvider).clearSavedCredentials();
+    }
+  }
 
   @override
   void dispose() {
@@ -47,12 +74,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _submitting = true;
       _error = null;
     });
+    final store = ref.read(secureStoreProvider);
+    final remember = _remember;
+    final username = _username.text.trim();
+    final password = _password.text;
     try {
       await ref.read(authProvider.notifier).login(
-            username: _username.text.trim(),
-            password: _password.text,
+            username: username,
+            password: password,
           );
-      // 登录成功后由路由重定向到主页
+      // 登录成功后按勾选状态保存/清除凭据，再由路由重定向到主页
+      if (remember) {
+        await store.writeSavedCredentials(
+          username: username,
+          password: password,
+        );
+      } else {
+        await store.clearSavedCredentials();
+      }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } catch (e) {
@@ -142,6 +181,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       ),
                       validator: (v) =>
                           (v == null || v.isEmpty) ? '请输入密码' : null,
+                    ),
+                    CheckboxListTile(
+                      value: _remember,
+                      onChanged: _submitting
+                          ? null
+                          : (v) => _setRemember(v ?? false),
+                      title: const Text('记住账号密码'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 16),
