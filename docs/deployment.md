@@ -79,6 +79,9 @@ ADMIN_PASSWORD=你的管理员密码
 ```
 
 `docker compose` 会自动加载 compose 文件同目录下的 `.env`。注意 `.env` 中的密码必须与 1panel 中 MySQL 用户 `reminder_user`、Redis 的实际密码一致。
+
+> 备份约定：`.env` 备份放在仓库目录之外（服务器为 `<SERVER_PATH>`，文件名带时间戳、权限 600），不要在仓库内留 `.env.bak*`。
+
 4. 若服务器上存在旧命名容器（ai-reminder-*），先按上文步骤清理，避免容器名和 8066 端口冲突
 5. 打开 1panel → 容器 → 编排 → 创建编排
 6. 来源选择「路径」，选中 `/code/MemoRemind/backend-python/docker` 目录（内含 docker-compose.yml）
