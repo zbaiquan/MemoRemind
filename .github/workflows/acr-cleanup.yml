@@ -21,6 +21,8 @@ concurrency:
 jobs:
   cleanup:
     runs-on: ubuntu-latest
+    # ACR 凭据是该环境的环境级 secrets，必须声明同名 environment 才能注入
+    environment: 阿里云Docker镜像仓库
     timeout-minutes: 30
     steps:
       - name: Clean ACR tags
