@@ -29,6 +29,7 @@ MemoRemind/
 │   └── requirements.txt
 ├── web-admin/                   # Vue 管理后台（骨架）
 │   └── README.md
+├── web-vue3/                    # Vue3 管理后台（独立前后端分离，已实现）
 ├── app-cross-platform/          # 跨平台移动端（Flutter，Android 已完成）
 │   └── README.md
 ├── app-android-native/          # 安卓原生（骨架）
@@ -60,6 +61,7 @@ MemoRemind/
 
 ### P2 已完成
 - [x] 跨平台移动端 APP 开发（Flutter / Android，功能对齐网页版）
+- [x] Web 管理后台 Vue3（`web-vue3/`，独立前后端分离，功能对齐 Jinja2 页面）
 
 ### P3 后续迭代
 - [ ] 安卓原生 APP 开发；可选实现 APP 接收 Webhook 消息

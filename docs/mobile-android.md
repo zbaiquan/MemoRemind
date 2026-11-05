@@ -121,10 +121,11 @@ flutter build apk --release --obfuscate --split-debug-info=build/debug-info
 - [x] Release APK 构建成功，且已用正式证书签名（`apksigner verify` 通过）
 - [x] 清单核对：`targetSdk 36`（Android 16）、label `MemoRemind`、权限仅 INTERNET + RECORD_AUDIO
 - [x] 客户端与后端接口逐字段比对一致（提醒 / 时间线 / 认证 / 配置）
+- [x] 真机运行验证（2026-11-05）：登录、记住账号密码（原生 + Flutter）、原生版设置页服务器地址回填
 
 未完成：
 
-- [ ] **真机运行验证**（构建环境无设备）。装到手机后建议优先验证：登录、AI 解析录入、列表分页。
+- [ ] 真机复验其余功能（AI 解析录入全流程、列表分页等）
 
 ## 九、常见问题排查
 
