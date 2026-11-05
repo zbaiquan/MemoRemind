@@ -86,9 +86,9 @@ ADMIN_PASSWORD=你的管理员密码
 5. 打开 1panel → 容器 → 编排 → 创建编排
 6. 来源选择「路径」，选中 `/code/MemoRemind/backend-python/docker` 目录（内含 docker-compose.yml）
 7. 确认后 1panel 自动构建镜像 `memoremind-backend:latest` 并启动 `memoremind-fastapi`、`memoremind-celery-beat`、`memoremind-celery-worker` 三个容器
-8. 访问 `http://服务器IP:8066`；IPv6 访问 `http://[IPv6地址]:8066`
+8. 验证：宿主机内 `curl http://127.0.0.1:8066/health`；对外访问统一走 Nginx Proxy Manager 反代域名
 
-IPv6 说明：compose 中只保留 `"8066:8066"` 普通映射即可，Docker（开启 ip6tables 的 Linux 主机）会自动同时绑定 IPv4+IPv6；额外添加 `"[::]:8066:8066"` 会与自动绑定冲突，报 `Bind for :::8066 failed: port is already allocated`。IPv6 外部访问还需在 1panel「防火墙」中放行 8066 端口（容器网络未开 IPv6 时 v6 流量经 docker-proxy 走 INPUT 链）。
+端口说明：compose 只写 `"127.0.0.1:8066:8066"`，服务仅监听宿主机回环，公网访问统一走 Nginx Proxy Manager 反代（NPM 与后端同在 `1panel-network`，代理目标写容器名 `memoremind-fastapi:8066`）。写回 `"8066:8066"` 会让 Docker 在未禁用 IPv6 的主机上同时绑定 IPv4+IPv6，导致公网 IPv6 可直达本服务（已实测并收敛，勿改回）。
 
 后续更新（本地构建版）：服务器上 `git pull` 后在编排页面「重建」，或执行：
 
