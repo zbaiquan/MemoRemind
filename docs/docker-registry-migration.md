@@ -80,9 +80,58 @@ kombu 5.7.0 起强制要求 `redis-py>=6.1`，与项目固定的 `redis==5.0.8` 
 经验：涉及运行时行为的核心传递依赖（celery 栈、ASGI/数据库驱动等）应显式钉版本；
 CI 镜像每次构建后若 worker/beat 日志正常才算真正可用，不能只看容器 `Up`。
 
+## 可复现构建：约束文件 constraints.txt
+
+`backend-python/constraints.txt` 锁定全部运行时 Python 包版本，Dockerfile 安装方式为：
+
+```bash
+pip install -r requirements.txt -c constraints.txt
+```
+
+- `requirements.txt`：人类维护的直接依赖清单（只写"要什么"）。
+- `constraints.txt`：锁定"具体装哪个版本"（含全部传递依赖），由验证通过的镜像 `pip freeze` 生成。
+- 两者一起 `COPY`，改任一文件都会让安装层缓存失效，不存在"只改 constraints 却被缓存绕过"。
+
+### 以后新增/升级依赖的标准流程（重要）
+
+1. 修改 `backend-python/requirements.txt`（新增或调整直接依赖）。
+2. 推送到分支，等在 CI 里构建出镜像（或本地 `docker build`）。
+3. 从新镜像导出完整清单：
+   ```bash
+   docker run --rm --entrypoint pip <镜像> freeze
+   ```
+4. 用输出**整体覆盖** `constraints.txt` 的包列表部分（去掉 `pip`/`setuptools`/`wheel` 等构建工具），
+   同时更新文件头注释里的镜像与 commit 信息。
+5. 提交 `requirements.txt` + `constraints.txt` + 业务改动，CI 重建。
+6. 切换后在容器内做一次一致性校验（必须无输出差异）：
+   ```bash
+   docker exec memoremind-fastapi pip freeze > /tmp/freeze.txt
+   docker exec memoremind-fastapi pip check
+   # 对比约束文件（注意包名大小写不敏感，可用 sort + diff 人工核对）
+   ```
+7. 服务器 `pull && up -d`，确认 `/health` 200、worker 日志 `ready.` 且无 `VersionMismatch`。
+
+注意：不要用本机 venv 的 `pip freeze` 直接覆盖 `constraints.txt`。本机与镜像的基础镜像、平台轮子
+可能不同（例如 `uvloop`、`httptools` 是否有轮子会改变解析结果），以**构建镜像内**的 freeze 为准。
+
+### 可复现性的边界（现状）
+
+已固定：同一 commit + 同一基础镜像 + 同一 pip 版本 → 同一套 Python 包版本。
+
+仍可能漂移：
+
+1. **基础镜像 `python:3.11-slim` 是滚动 tag**，上游更新会带来新的系统库与 pip 版本（当前镜像内 pip 24.0）。
+   彻底固定应改为 digest 引用：`FROM python:3.11-slim@sha256:<digest>`。
+2. **pip 自身版本**未固定，不同 pip 的解析策略可能变化（有 constraints 时影响很小，但仍非零）。
+3. **系统级依赖**（apt 包、时区数据 `tzdata` 等）随基础镜像变化。
+4. **PyPI 上的包被撤回（yank）或索引镜像（清华源）同步差异**。
+5. 构建机架构差异（当前仅 linux/amd64）导致的轮子差异。
+
+如需更强的可复现性，下一步可考虑：基础镜像改 digest、`pip install "pip==24.0"` 显式钉 pip、
+以及 `--require-hashes`（需为每个包生成全量哈希并随平台轮子变化维护，成本较高，本项目暂未采用）。
+
 ## 遗留事项
 
-- 旧仓库 `<ACR_NAMESPACE>/<LEGACY_ACR_REPO>` 仍残留 MemoRemind 的历史 tag（`main`、`latest`、`1.2.2-rc2`
-  及若干 `2026xxxx-<sha>`），需在 ACR 控制台手工删除。
-  **该仓库内 `8-jdk-alpine-custom` 属其他项目，绝对不能删。**
-- 服务器上旧的本地构建镜像 `memoremind-backend:*` 与悬空镜像可清理，但须保留至少一个可用回退镜像。
+- 旧仓库 `<ACR_NAMESPACE>/<LEGACY_ACR_REPO>` 的 MemoRemind 历史 tag 已于 2026-11-07 通过 ACR API 全部删除，
+  该仓库现仅剩其他项目的 `8-jdk-alpine-custom`（**绝对不能删**）。
+- 服务器上旧的本地构建镜像已清理，保留 `memoremind-backend:latest` 作为临时回退。

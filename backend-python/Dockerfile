@@ -13,12 +13,14 @@ RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 WORKDIR /app
 
 # 复制依赖文件（利用 Docker 层缓存，改代码不重装依赖）
-COPY requirements.txt .
+# requirements.txt 是人类维护的直接依赖清单，constraints.txt 锁定全部传递依赖版本；
+# 两者必须一起 COPY，避免只改 constraints 时被缓存绕过。
+COPY requirements.txt constraints.txt .
 
 # 安装 Python 依赖（使用清华镜像加速，不缓存）
 RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple \
     --trusted-host pypi.tuna.tsinghua.edu.cn \
-    -r requirements.txt
+    -r requirements.txt -c constraints.txt
 
 # 复制应用代码
 COPY app ./app

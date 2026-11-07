@@ -1,0 +1,64 @@
+# MemoRemind 运行时 Python 包锁定清单(constraints)
+#
+# 生成来源: 已验证正常的 CI 镜像
+#   registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main
+#   commit 0a662f4 / manifest digest sha256:e3f0d02e4e8f182001f1caaff964bfed09d50f9a0a1f1ed2f2375e81bd97950f
+#   生成方式: 容器内 `pip freeze`, 已剔除构建工具(pip/setuptools/wheel)
+#
+# 用途: Dockerfile 中执行
+#   pip install -r requirements.txt -c constraints.txt
+# 由本文件锁定全部传递依赖版本, 保证同一 commit 在不同日期构建得到同一套包版本。
+#
+# 维护: requirements.txt 仍是唯一的人读直接依赖清单; 本文件只做版本锁定。
+#   新增/升级依赖后, 在验证通过的镜像里 `pip freeze` 并更新对应版本, 详见 docs/docker-registry-migration.md。
+amqp==5.4.1
+annotated-types==0.8.0
+anyio==4.16.0
+bcrypt==4.0.1
+billiard==4.3.1
+celery==5.6.3
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.1
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.4.1
+cryptography==43.0.1
+fastapi==0.115.0
+greenlet==3.5.6
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.9.0
+httpx==0.27.2
+idna==3.20
+Jinja2==3.1.4
+kombu==5.6.2
+MarkupSafe==3.0.4
+packaging==26.3
+passlib==1.7.4
+prompt_toolkit==3.0.53
+pycparser==3.12
+pydantic==2.9.2
+pydantic-settings==2.5.2
+pydantic_core==2.23.4
+PyMySQL==1.1.1
+python-dateutil==4.0.0
+python-dotenv==1.0.1
+python-multipart==0.0.12
+PyYAML==6.0.3
+redis==5.0.8
+requests==2.32.3
+sniffio==1.3.1
+SQLAlchemy==2.0.35
+starlette==0.38.6
+typing_extensions==4.16.0
+tzdata==2026.6
+tzlocal==5.4.5
+urllib3==2.8.0
+uvicorn==0.30.6
+uvloop==0.23.0
+vine==5.1.0
+watchfiles==1.3.0
+wcwidth==0.9.4
+websockets==17.4
