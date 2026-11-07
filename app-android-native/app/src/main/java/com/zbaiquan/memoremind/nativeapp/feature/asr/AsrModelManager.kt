@@ -7,8 +7,10 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -35,6 +37,9 @@ class AsrModelManager(private val context: Context) {
     /** 下载进度：null = 未在下载；0..1 = 下载中 */
     val downloadProgress = MutableStateFlow<Float?>(null)
 
+    /** 串行化下载：避免重复点击/多个入口同时写同一批文件 */
+    private val downloadMutex = Mutex()
+
     // GitHub Release 下载较慢，读取超时放宽到 300s
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -58,12 +63,11 @@ class AsrModelManager(private val context: Context) {
      */
     suspend fun ensureModel(): Boolean = withContext(Dispatchers.IO) {
         if (isModelReady()) return@withContext true
-        if (downloadProgress.value != null) {
+        if (!downloadMutex.tryLock()) {
             Log.w(TAG, "已有下载任务进行中，忽略重复 ensureModel")
             return@withContext false
         }
         modelDir.mkdirs()
-        downloadProgress.value = 0f
         val staged = mutableListOf<File>()
         val totalExpected = AppConfig.ASR_MODEL_FILES
             .mapNotNull { AppConfig.ASR_MODEL_EXPECTED_SIZES[it] }
@@ -71,6 +75,7 @@ class AsrModelManager(private val context: Context) {
             .coerceAtLeast(1L)
         var completedBytes = 0L
         try {
+            downloadProgress.value = 0f
             for (name in AppConfig.ASR_MODEL_FILES) {
                 val target = File(modelDir, name)
                 val expected = AppConfig.ASR_MODEL_EXPECTED_SIZES[name] ?: 0L
@@ -88,7 +93,11 @@ class AsrModelManager(private val context: Context) {
                 staged.forEach { it.delete() }
             }
             ok
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            // 页面退出导致协程取消：清理半成品，并把取消继续向上传播
+            staged.forEach { it.delete() }
+            throw e
+        } catch (e: Throwable) {
             Log.e(TAG, "模型下载失败", e)
             staged.forEach { it.delete() }
             false
@@ -96,6 +105,7 @@ class AsrModelManager(private val context: Context) {
             // 清掉残留的 .tmp 半成品
             modelDir.listFiles()?.filter { it.extension == "tmp" }?.forEach { it.delete() }
             downloadProgress.value = null
+            downloadMutex.unlock()
         }
     }
 

@@ -8,8 +8,10 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,6 +38,9 @@ class NativeRuntimeManager(private val context: Context) {
     /** 下载进度：null = 未在下载；0..1 = 下载中 */
     val downloadProgress = MutableStateFlow<Float?>(null)
 
+    /** 串行化下载：避免重复点击/多个入口同时写同一批文件 */
+    private val downloadMutex = Mutex()
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(300, TimeUnit.SECONDS)
@@ -43,8 +48,8 @@ class NativeRuntimeManager(private val context: Context) {
         .build()
 
     init {
-        // 告知加载器运行时 .so 存放目录（release 场景；debug 包 nativeLibDir 保持 null
-        // 走 System.loadLibrary 加载 APK 内打包的 jniLibs）。
+        // 告知加载器运行时 .so 存放目录：debug/release 都统一从 filesDir 绝对路径加载，
+        // 保证两种构建的加载路径一致（debug 包内 jniLibs 仅用于本地拷贝，不参与加载）。
         SherpaNativeLoader.nativeLibDir = runtimeDir
     }
 
@@ -53,18 +58,18 @@ class NativeRuntimeManager(private val context: Context) {
         return AppConfig.ASR_RUNTIME_FILES.all { name ->
             val f = File(runtimeDir, name)
             val expected = AppConfig.ASR_RUNTIME_EXPECTED_SIZES[name] ?: return@all false
-            f.isFile && sizeWithinTolerance(f.length(), expected)
+            f.isFile && sizeWithinTolerance(f.length(), expected) &&
+                SherpaNativeLoader.isValidNativeLibrary(f)
         }
     }
 
     suspend fun ensureRuntime(): Boolean = withContext(Dispatchers.IO) {
         if (isRuntimeReady()) return@withContext true
-        if (downloadProgress.value != null) {
-            Log.w(TAG, "已有下载任务进行中，忽略重复 ensureRuntime")
+        if (!downloadMutex.tryLock()) {
+            Log.w(TAG, "已有 runtime 下载任务进行中，忽略重复 ensureRuntime")
             return@withContext false
         }
         runtimeDir.mkdirs()
-        downloadProgress.value = 0f
         val staged = mutableListOf<File>()
         val totalExpected = AppConfig.ASR_RUNTIME_FILES
             .mapNotNull { AppConfig.ASR_RUNTIME_EXPECTED_SIZES[it] }
@@ -72,12 +77,17 @@ class NativeRuntimeManager(private val context: Context) {
             .coerceAtLeast(1L)
         var completedBytes = 0L
         try {
+            downloadProgress.value = 0f
             for (name in AppConfig.ASR_RUNTIME_FILES) {
                 val target = File(runtimeDir, name)
                 val expected = AppConfig.ASR_RUNTIME_EXPECTED_SIZES[name] ?: 0L
-                val sizeOk = target.isFile && sizeWithinTolerance(target.length(), expected)
+                val sizeOk = target.isFile && sizeWithinTolerance(target.length(), expected) &&
+                    SherpaNativeLoader.isValidNativeLibrary(target)
                 if (!sizeOk) {
                     downloadFile(name, target, completedBytes, totalExpected)
+                    if (!SherpaNativeLoader.isValidNativeLibrary(target)) {
+                        throw IOException("下载内容不是有效的原生库: $name")
+                    }
                     staged += target
                 }
                 completedBytes += expected
@@ -89,13 +99,18 @@ class NativeRuntimeManager(private val context: Context) {
                 staged.forEach { it.delete() }
             }
             ok
-        } catch (e: Exception) {
+        } catch (e: CancellationException) {
+            // 页面退出导致协程取消：清理半成品，并把取消继续向上传播
+            staged.forEach { it.delete() }
+            throw e
+        } catch (e: Throwable) {
             Log.e(TAG, "runtime 下载失败", e)
             staged.forEach { it.delete() }
             false
         } finally {
             runtimeDir.listFiles()?.filter { it.extension == "tmp" }?.forEach { it.delete() }
             downloadProgress.value = null
+            downloadMutex.unlock()
         }
     }
 
@@ -128,6 +143,7 @@ class NativeRuntimeManager(private val context: Context) {
             }
         }
         if (!tmp.renameTo(target)) {
+            target.delete() // 目标可能被置为只读，先删掉再复制
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
         }

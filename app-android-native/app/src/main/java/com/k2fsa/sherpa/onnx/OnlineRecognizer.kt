@@ -147,7 +147,9 @@ class OnlineRecognizer(
 
     companion object {
         init {
-            SherpaNativeLoader.load()
+            check(SherpaNativeLoader.load()) {
+                SherpaNativeLoader.lastError ?: "sherpa-onnx 原生库不可用"
+            }
         }
 
         @JvmStatic

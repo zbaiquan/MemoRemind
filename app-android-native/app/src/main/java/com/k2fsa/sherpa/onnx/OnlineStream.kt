@@ -40,7 +40,9 @@ class OnlineStream(var ptr: Long = 0) {
 
     companion object {
         init {
-            SherpaNativeLoader.load()
+            check(SherpaNativeLoader.load()) {
+                SherpaNativeLoader.lastError ?: "sherpa-onnx 原生库不可用"
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ import com.zbaiquan.memoremind.nativeapp.di.AppContainer
 import com.zbaiquan.memoremind.nativeapp.feature.asr.SpeechEngine
 import com.zbaiquan.memoremind.nativeapp.feature.asr.SpeechEngineFactory
 import java.time.LocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -121,9 +122,13 @@ class InputViewModel(app: Application, private val container: AppContainer) :
                 }
                 _asrListening.value = true
                 speechEngine.start()
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 必须捕获 Throwable：JNI 加载失败等 Error 若漏出会直接杀死进程（闪退到桌面）
                 Log.e(TAG, "语音识别准备失败", e)
-                _asrError.value = "语音识别初始化失败：${e.message ?: "未知错误"}"
+                _asrListening.value = false
+                _asrError.value = "语音识别初始化失败：${e.message ?: e.javaClass.simpleName}"
             } finally {
                 _asrPreparing.value = false
             }

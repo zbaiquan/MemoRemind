@@ -18,6 +18,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineZipformer2CtcModelConfig
+import com.k2fsa.sherpa.onnx.SherpaNativeLoader
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -73,17 +74,22 @@ class NativeAsrService(
 
     /**
      * 初始化识别器（幂等）。需在模型文件就绪后调用。
-     * @return true 表示初始化成功
+     * @return null 表示初始化成功；否则返回给用户看的错误文案
      */
-    private fun ensureAvailable(): Boolean {
-        if (initialized && recognizer != null) return true
+    private fun ensureAvailable(): String? {
+        if (initialized && recognizer != null) return null
         if (!runtimeManager.isRuntimeReady()) {
             Log.w(TAG, "推理 runtime 未就绪: ${runtimeManager.runtimeDir.absolutePath}")
-            return false
+            return "语音识别组件未就绪，请重试"
         }
         if (!modelManager.isModelReady()) {
             Log.w(TAG, "模型文件未就绪: ${modelManager.modelDir.absolutePath}")
-            return false
+            return "语音识别模型未就绪，请重试"
+        }
+        // 先显式加载 .so 并检查结果；未成功前绝不触碰 OnlineRecognizer 类，
+        // 避免类初始化抛出 Error（会导致进程被杀）且该类永久不可用。
+        if (!SherpaNativeLoader.load()) {
+            return SherpaNativeLoader.lastError ?: "语音识别组件加载失败，请重试"
         }
         val dir = modelManager.modelDir
         return try {
@@ -109,10 +115,10 @@ class NativeAsrService(
             )
             recognizer = OnlineRecognizer(assetManager = null, config = config)
             initialized = true
-            true
-        } catch (e: Exception) {
+            null
+        } catch (e: Throwable) {
             Log.e(TAG, "识别器初始化失败", e)
-            false
+            "语音识别初始化失败：${e.message ?: e.javaClass.simpleName}"
         }
     }
 
@@ -138,10 +144,12 @@ class NativeAsrService(
         recordingThread = thread(name = "asr-worker") {
             try {
                 startRecordingInternal()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // 必须捕获 Throwable：JNI 加载失败抛的是 UnsatisfiedLinkError 等 Error，
+                // catch(Exception) 漏网会让未捕获异常直接杀死进程（表现为闪退到桌面）。
                 isListening = false
                 Log.e(TAG, "识别线程异常", e)
-                postError("识别过程出错: ${e.message ?: "未知错误"}")
+                postError("识别过程出错: ${e.message ?: e.javaClass.simpleName}")
             }
         }
         return true
@@ -149,9 +157,10 @@ class NativeAsrService(
 
     /** 后台线程执行：初始化识别器 → 启动录音 → 进入识别循环 */
     private fun startRecordingInternal() {
-        if (!ensureAvailable()) {
+        val initError = ensureAvailable()
+        if (initError != null) {
             isListening = false
-            postError("语音识别模型未就绪")
+            postError(initError)
             return
         }
         if (!isListening) return // 初始化期间用户已点停止
@@ -249,9 +258,9 @@ class NativeAsrService(
                     rec.reset(stream)
                 }
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "识别循环异常", e)
-            postError("识别过程出错: ${e.message ?: "未知错误"}")
+            postError("识别过程出错: ${e.message ?: e.javaClass.simpleName}")
         } finally {
             stream.release()
         }

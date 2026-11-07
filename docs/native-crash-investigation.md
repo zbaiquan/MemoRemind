@@ -110,3 +110,51 @@ or wildcard: java.util.Map<java.lang.String, ?> (parameter #1)
 - CI：native APK 资产名带版本号 `app-native-android-arm64-<tag>.apk`
   （UpdateManager 按 `app-native-` 前缀匹配，兼容已装 rc10 的更新检测），
   并上传 R8 mapping
+
+## 崩溃四：下载离线语音模型完成瞬间闪退到桌面（2026-11-07，已加固）
+
+**现象**：首次点麦克风触发 sherpa-onnx runtime + 模型下载，进度走到 100% 左右
+直接退回桌面；重进 App 可复现，且没有任何界面报错（属进程被杀，不是下载失败）。
+
+**代码诊断（机制确定）**：
+
+1. `NativeAsrService.start()` 在 `asr-worker` 线程执行 `ensureAvailable()`，
+   该线程只有 `catch (e: Exception)`；
+2. 下载完成后首次触碰 `OnlineRecognizer` → 伴生对象 `<clinit>` 调
+   `SherpaNativeLoader.load()` → `System.load` 两个 .so；
+   该阶段失败抛出的是 `UnsatisfiedLinkError` / `ExceptionInInitializerError`
+   （均属 `Error`），`catch(Exception)` 漏网；
+3. 未捕获 `Error` 命中 Android 默认 uncaught handler → 直接杀进程，
+   用户感知即「闪退到桌面」；
+4. 且 `SherpaNativeLoader.load()` 自身无任何校验/兜底：文件是否可读、是否 ELF、
+   是否可写都不检查，失败也不捕获。
+
+**触发类型（需 logcat 确认）**：`UnsatisfiedLinkError`（下载文件损坏/被占位、
+dlopen 受限）或原生层 `SIGSEGV/SIGABRT`。前者本机可修，后者属第三方库问题。
+
+**加固内容**：
+
+- `SherpaNativeLoader.load()` 改为返回 Boolean，内部 `catch (Throwable)` 并记录
+  `lastError`；加载前校验文件非空、可读、ELF 魔数有效，并统一 `setReadOnly()`
+  （兼容后续 Android 版本禁止 dlopen 可写 .so 的收紧）；
+- `NativeAsrService` 先显式 `load()` 成功后才触碰 `OnlineRecognizer`（避免
+  `ExceptionInInitializerError` 把类永久标记为初始化失败）；`ensureAvailable()`
+  改为返回错误文案；worker 线程与识别循环均改 `catch (Throwable)`；
+- 下载层（`NativeRuntimeManager` / `AsrModelManager`）改用 `Mutex` 串行化，
+  杜绝重复点击并发写同一文件；`isRuntimeReady()` 增加 ELF 校验，损坏文件会
+  触发重新下载；下载仍为 `.tmp` + 校验 + 原子重命名；`CancellationException`
+  清理半成品后重新抛出，不再被吞掉；
+- `InputViewModel.toggleVoiceInput()` 改 `catch (Throwable)`，所有失败都落到
+  既有 Snackbar 提示 + 麦克风按钮可重试，不再有进程死亡路径。
+
+**验证方法**：
+
+- 构建：`assembleDebug` / `assembleRelease`（R8 minify+shrinkResources）均通过，
+  `mapping.txt` 中 `com.k2fsa.sherpa.onnx.*` 保持原名；
+- 真机：清除应用数据后点麦克风重新下载，失败时应弹 Snackbar 错误而非闪退；
+  如需锁定具体异常，抓崩溃前后日志：
+  ```bash
+  adb logcat -c && adb logcat -v time > asr.log
+  # 复现后 Ctrl+C，过滤关键行：
+  # grep -E "AndroidRuntime|DEBUG|libc|SherpaNative|NativeAsr|UnsatisfiedLink|dlopen"
+  ```
