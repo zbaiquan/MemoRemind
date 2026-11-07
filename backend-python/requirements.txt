@@ -7,6 +7,11 @@ pymysql==1.1.1
 cryptography==43.0.1
 celery==5.6.3
 redis==5.0.8
+# 传递依赖钉版本：kombu 5.7+ 强制要求 redis-py>=6.1，与 redis 5.0.8 冲突，
+# 会导致 celery worker 启动即崩（VersionMismatch）。以下与已验证可用的镜像保持一致。
+kombu==5.6.2
+amqp==5.4.1
+billiard==4.3.1
 requests==2.32.3
 python-dotenv==1.0.1
 passlib[bcrypt]==1.7.4

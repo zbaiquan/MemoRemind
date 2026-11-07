@@ -58,6 +58,28 @@ docker compose -f docker/docker-compose.ci.yml up -d
 
 回退：`docker-compose.ci.yml` 的 `image:` 临时改为上一可用 tag（如 `1.2.2-rc2`）后 `up -d`。
 
+## 事故记录：构建依赖漂移导致 celery worker 崩溃
+
+切换当天，CI 新镜像启动后 `celery-worker` 立即退出，日志报
+`VersionMismatch('Redis transport requires redis-py versions 6.1.0 or later. You have 5.0.8')`。
+
+排查方法：
+
+1. 先看 worker 日志（`docker logs memoremind-celery-worker`），确认是启动即崩还是运行时异常。
+2. 对比新旧镜像的依赖基线：
+   `docker run --rm --entrypoint pip <image> freeze`，两份 diff 后定位到差异包。
+3. 实测差异：旧可用镜像 `kombu==5.6.2`，新镜像 `kombu==5.7.0`，其余 celery/redis 版本相同。
+
+根因：`requirements.txt` 只钉了 `celery` 与 `redis`，**`kombu` 属于未钉的传递依赖**。
+kombu 5.7.0 起强制要求 `redis-py>=6.1`，与项目固定的 `redis==5.0.8` 冲突 → worker 启动即崩。
+同一份代码在不同日期构建会得到不同的依赖图，属于构建不确定性问题，与镜像仓库迁移无关。
+
+修复：在 `requirements.txt` 钉死已实测可用的 `kombu==5.6.2`、`amqp==5.4.1`、`billiard==4.3.1`，
+不升级 redis 大版本、不改业务代码。
+
+经验：涉及运行时行为的核心传递依赖（celery 栈、ASGI/数据库驱动等）应显式钉版本；
+CI 镜像每次构建后若 worker/beat 日志正常才算真正可用，不能只看容器 `Up`。
+
 ## 遗留事项
 
 - 旧仓库 `<ACR_NAMESPACE>/<LEGACY_ACR_REPO>` 仍残留 MemoRemind 的历史 tag（`main`、`latest`、`1.2.2-rc2`
