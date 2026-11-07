@@ -15,7 +15,7 @@ on:
       keep:
         description: "永远保留的 tag（逗号分隔）"
         type: string
-        default: "latest,1.2.2-rc2,1.2.1,main,8-jdk-alpine-custom"
+        default: "latest,1.2.2-rc2,1.2.1,main"
 
 concurrency:
   group: acr-cleanup
@@ -45,7 +45,7 @@ jobs:
           if [ -z "$REG" ] || [ -z "$NAMESPACE" ]; then
             echo "缺少 ALIYUN_ACR_REGISTRY / ALIYUN_ACR_NAMESPACE"; exit 1
           fi
-          REPO="${NAMESPACE}/<LEGACY_ACR_REPO>"
+          REPO="${NAMESPACE}/memoremind"
           API="https://${REG}/v2/${REPO}"
           echo "registry=${REG} repo=${REPO} dry_run=${DRY_RUN} keep=${KEEP}"
 
@@ -82,9 +82,8 @@ jobs:
 
           # ---------- 3) 求差集 ----------
           KEEP_CLEAN=$(printf '%s' "$KEEP" | tr -d ' ' | tr ',' '\n' | sed '/^$/d')
-          # 硬保护：手工推上来的历史镜像（另一项目遗留），即使 keep 未包含也永不删除
-          PROTECTED="8-jdk-alpine-custom"
-          KEEP_ALL=$(printf '%s\n%s\n' "$KEEP_CLEAN" "$PROTECTED" | sed '/^$/d' | sort -u)
+          # 本仓库只保留本项目的 tag，不再为其他项目的历史镜像做硬保护
+          KEEP_ALL=$(printf '%s\n' "$KEEP_CLEAN")
           TO_DELETE=$(comm -23 \
             <(printf '%s\n' "$ALL_TAGS" | sed '/^$/d' | sort) \
             <(printf '%s\n' "$KEEP_ALL"))

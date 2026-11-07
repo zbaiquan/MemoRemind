@@ -40,7 +40,7 @@
 
 **GitHub Actions 构建 Docker 镜像 → 推送到两个仓库：**
 - `ghcr.io/<OWNER>/memoremind-backend:<tag>`（海外，使用 `GITHUB_TOKEN` 自动登录）
-- `registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:<tag>`（国内，1panel 拉取快）
+- `registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:<tag>`（国内，1panel 拉取快）
 
 工作流：[.github/workflows/build-docker-image.yml](../.github/workflows/build-docker-image.yml)
 
@@ -55,5 +55,5 @@
 ## 三、当前状态
 
 1. ✅ **Android APK**：GitHub Actions 构建 → GitHub Release（稳定）+ 尽力上传 Gitee
-2. ✅ **Docker 镜像**：GitHub Actions 构建 → GHCR + 阿里云 ACR（`<ACR_NAMESPACE>/<LEGACY_ACR_REPO>`），1panel 用 `docker-compose.ci.yml` 拉取部署
+2. ✅ **Docker 镜像**：GitHub Actions 构建 → GHCR + 阿里云 ACR（`<ACR_NAMESPACE>/memoremind`），1panel 用 `docker-compose.ci.yml` 拉取部署
 3. ⏳ **Gitee 稳定出包**（后续）：接入 CODING CI 从 Gitee 拉代码构建 APK 并上传 Gitee 发行版

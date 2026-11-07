@@ -13,7 +13,7 @@ MemoRemind 后端部署指南。
 | `docker/docker-compose.standalone.yml` | 本地构建 | 自带 | 全新环境自测 |
 | `docker/docker-compose.standalone.ci.yml` | 阿里云 ACR 拉取 | 自带 | 全新环境生产部署 |
 
-镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main`（或版本号）
+镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`（或版本号）
 
 ## 前置要求
 

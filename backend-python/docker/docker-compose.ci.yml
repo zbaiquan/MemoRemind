@@ -20,7 +20,7 @@ name: memoremind
 services:
   # ---------- FastAPI Web 服务 ----------
   fastapi:
-    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main
     container_name: memoremind-fastapi
     restart: unless-stopped
     environment:
@@ -81,7 +81,7 @@ services:
 
   # ---------- Celery Beat (调度器) ----------
   celery-beat:
-    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main
     container_name: memoremind-celery-beat
     restart: unless-stopped
     environment:
@@ -105,7 +105,7 @@ services:
 
   # ---------- Celery Worker (任务执行器) ----------
   celery-worker:
-    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/<LEGACY_ACR_REPO>:main
+    image: registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main
     container_name: memoremind-celery-worker
     restart: unless-stopped
     environment:

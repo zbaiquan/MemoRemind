@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "${ALIYUN_ACR_PASSWORD}" | docker login "${ALIYUN_ACR_REGISTRY}" -u "${ALIYUN_ACR_USERNAME}" --password-stdin
-          ACR_IMAGE="${ALIYUN_ACR_REGISTRY}/${ALIYUN_ACR_NAMESPACE}/<LEGACY_ACR_REPO>"
+          ACR_IMAGE="${ALIYUN_ACR_REGISTRY}/${ALIYUN_ACR_NAMESPACE}/memoremind"
           echo "${{ steps.meta.outputs.tags }}" | while read -r GHCR_REF; do
             [ -z "$GHCR_REF" ] && continue
             TAG_ONLY="${GHCR_REF##*:}"
