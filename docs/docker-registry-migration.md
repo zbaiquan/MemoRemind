@@ -56,7 +56,8 @@ docker compose -f docker/docker-compose.ci.yml up -d
 
 或使用 `.trae/skills/deploy-test-server/scripts/deploy.py`（本机推送代码 → 服务器 reset → pull → up -d → 健康检查）。
 
-回退：`docker-compose.ci.yml` 的 `image:` 临时改为上一可用 tag（如 `1.2.2-rc2`）后 `up -d`。
+回退：把 `docker-compose.ci.yml` 的 `image:` 临时改为上一可用的 ACR tag（如 `20261107-<前一 commit 短 SHA>`，
+可用 `docker images --digests` 或 ACR 控制台查看），或临时改回 `memoremind-backend:latest` 后 `up -d`。
 
 ## 事故记录：构建依赖漂移导致 celery worker 崩溃
 
