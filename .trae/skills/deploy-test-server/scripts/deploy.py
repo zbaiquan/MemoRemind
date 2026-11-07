@@ -3,9 +3,10 @@
 流程:
   本机 git push server main(走 SSH, 服务器无需持有 gitee 凭据)
     -> 服务器 git fetch . main + reset --hard FETCH_HEAD
-    -> 服务器 docker compose up -d --build
+    -> 服务器 docker compose -f docker-compose.ci.yml pull && up -d
     -> 健康检查(经 SSH 在服务器本地发起)
 
+镜像来源为 CI 构建的阿里云 ACR 镜像, 服务器不再本地构建。
 用法: 用项目 .venv 的 python 运行(依赖 paramiko):
   .venv\\Scripts\\python.exe .trae\\skills\\deploy-test-server\\scripts\\deploy.py
 退出码: 0 成功, 非 0 失败。
@@ -109,8 +110,9 @@ def main() -> None:
             f"cd {repo_dir} && git fetch . main && git reset --hard FETCH_HEAD"
             " && git log --oneline -1",
         )
-        # 2. 重建并重启容器(代码打包进镜像, 必须 --build)
-        ssh_run(client, f"cd {compose_dir} && docker compose up -d --build")
+        # 2. 拉取 CI 镜像并重启容器(镜像已由 GitHub Actions 构建推送到 ACR, 不在服务器本地构建)
+        ssh_run(client, f"cd {compose_dir} && docker compose -f docker-compose.ci.yml pull")
+        ssh_run(client, f"cd {compose_dir} && docker compose -f docker-compose.ci.yml up -d")
         # 3. 容器状态
         ssh_run(
             client,

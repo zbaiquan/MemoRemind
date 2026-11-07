@@ -9,11 +9,11 @@ MemoRemind 后端部署指南。
 | 文件 | 镜像来源 | MySQL/Redis | 适用场景 |
 | --- | --- | --- | --- |
 | `docker/docker-compose.yml` | 本地构建 | 用 1panel 已有的 | 日常开发/临时改代码自测 |
-| `docker/docker-compose.ci.yml` | 阿里云 ACR 拉取 | 用 1panel 已有的 | 生产部署，免本地构建 |
+| `docker/docker-compose.ci.yml` | 阿里云 ACR 拉取 | 用 1panel 已有的 | **生产部署（推荐，当前服务器实际使用）** |
 | `docker/docker-compose.standalone.yml` | 本地构建 | 自带 | 全新环境自测 |
 | `docker/docker-compose.standalone.ci.yml` | 阿里云 ACR 拉取 | 自带 | 全新环境生产部署 |
 
-镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`（或版本号）
+镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`（或版本号），由 GitHub Actions 构建推送（同时推送 GHCR `ghcr.io/<owner>/memoremind-backend`）。
 
 ## 前置要求
 
@@ -21,7 +21,7 @@ MemoRemind 后端部署指南。
 - MySQL 8.0+
 - Redis
 
-## 快速部署（1panel 网络模式）
+## 快速部署（1panel 网络模式，ACR 拉取）
 
 1. 上传代码到服务器：
 
@@ -47,21 +47,24 @@ docker rm -f ai-reminder-fastapi ai-reminder-celery-beat ai-reminder-celery-work
 docker rmi docker-fastapi docker-celery-beat docker-celery-worker
 ```
 
-4. 构建并启动：
+4. 拉取 CI 镜像并启动（服务器无需本地构建）：
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.ci.yml pull
+docker compose -f docker/docker-compose.ci.yml up -d
 ```
+
+> 仅当需要本地改代码自测时，才改用 `docker compose -f docker/docker-compose.yml up -d --build`。
 
 5. 查看日志：
 
 ```bash
-docker compose -f docker/docker-compose.yml logs -f fastapi
+docker compose -f docker/docker-compose.ci.yml logs -f fastapi
 ```
 
 6. 访问：`http://服务器IP:8066`
 
-镜像与容器命名：三个服务共用镜像 `memoremind-backend:latest`，容器名分别为 `memoremind-fastapi`、`memoremind-celery-beat`、`memoremind-celery-worker`，编排项目名 `memoremind`。
+镜像与容器命名：三个服务共用镜像 `registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`，容器名分别为 `memoremind-fastapi`、`memoremind-celery-beat`、`memoremind-celery-worker`，编排项目名 `memoremind`。
 
 ## 1panel 面板编排（一键部署）
 
@@ -84,37 +87,22 @@ ADMIN_PASSWORD=你的管理员密码
 
 4. 若服务器上存在旧命名容器（ai-reminder-*），先按上文步骤清理，避免容器名和 8066 端口冲突
 5. 打开 1panel → 容器 → 编排 → 创建编排
-6. 来源选择「路径」，选中 `/code/MemoRemind/backend-python/docker` 目录（内含 docker-compose.yml）
-7. 确认后 1panel 自动构建镜像 `memoremind-backend:latest` 并启动 `memoremind-fastapi`、`memoremind-celery-beat`、`memoremind-celery-worker` 三个容器
+6. 来源选择「路径」，选中 `/code/MemoRemind/backend-python/docker` 目录下的 `docker-compose.ci.yml`
+7. 确认后 1panel 拉取 `registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main` 并启动 `memoremind-fastapi`、`memoremind-celery-beat`、`memoremind-celery-worker` 三个容器
 8. 验证：宿主机内 `curl http://127.0.0.1:8066/health`；对外访问统一走 Nginx Proxy Manager 反代域名
 
 端口说明：compose 只写 `"127.0.0.1:8066:8066"`，服务仅监听宿主机回环，公网访问统一走 Nginx Proxy Manager 反代（NPM 与后端同在 `1panel-network`，代理目标写容器名 `memoremind-fastapi:8066`）。写回 `"8066:8066"` 会让 Docker 在未禁用 IPv6 的主机上同时绑定 IPv4+IPv6，导致公网 IPv6 可直达本服务（已实测并收敛，勿改回）。
 
-后续更新（本地构建版）：服务器上 `git pull` 后在编排页面「重建」，或执行：
+后续更新（ACR 拉取版，默认部署方式）：代码合并到 main 后 GitHub Actions 自动构建推送，服务器只需：
 
 ```bash
 cd /code/MemoRemind/backend-python
-git pull
-docker compose -f docker/docker-compose.yml up -d --build
-```
-
-### 1panel 网络模式（CI 镜像版，免构建）
-
-适合生产部署：直接拉 CI 构建好的镜像，服务器无需装编译环境。
-
-```bash
-cd /code/MemoRemind/backend-python
+git pull            # 或按部署脚本由本机 push 到 server remote 后 reset
 docker compose -f docker/docker-compose.ci.yml pull
 docker compose -f docker/docker-compose.ci.yml up -d
 ```
 
-后续更新（CI 版）：代码合并到 main 后 GitHub Actions 自动构建推送，服务器只需：
-
-```bash
-cd /code/MemoRemind/backend-python
-docker compose -f docker/docker-compose.ci.yml pull
-docker compose -f docker/docker-compose.ci.yml up -d
-```
+> 本地构建版仅用于开发自测：`docker compose -f docker/docker-compose.yml up -d --build`。
 
 ## 独立部署（自带 MySQL/Redis）
 
@@ -149,12 +137,12 @@ docker compose -f docker/docker-compose.standalone.ci.yml up -d
 
 ```bash
 # 重启
-docker compose -f docker/docker-compose.yml restart
+docker compose -f docker/docker-compose.ci.yml restart
 
-# 更新代码
-git pull
-docker compose -f docker/docker-compose.yml up -d --build
+# 更新到最新 CI 镜像
+docker compose -f docker/docker-compose.ci.yml pull
+docker compose -f docker/docker-compose.ci.yml up -d
 
 # 停止
-docker compose -f docker/docker-compose.yml down
+docker compose -f docker/docker-compose.ci.yml down
 ```

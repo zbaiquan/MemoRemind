@@ -29,7 +29,8 @@ description: Deploy latest MemoRemind code to the LAN test server via SSH git sy
    ```
 
    脚本自动完成: **本机 `git push server main`**(走 SSH) -> 服务器 `git fetch . main + reset --hard FETCH_HEAD`
-   -> `docker compose up -d --build`(代码打包进镜像, 必须 rebuild) -> 容器状态 -> HTTP 健康检查。
+   -> `docker compose -f docker-compose.ci.yml pull && up -d`(镜像取自 CI 构建的 ACR 仓库, 不在服务器本地构建)
+   -> 容器状态 -> HTTP 健康检查。
    退出码 0 即成功。
 
    > 代码推送由**本机**发起: 服务器不存放 gitee 凭据(只读副本无法自行 fetch),
@@ -43,8 +44,9 @@ description: Deploy latest MemoRemind code to the LAN test server via SSH git sy
 - 免密: 本机私钥 `%USERPROFILE%\.memoremind\deploy_key`, 公钥已在服务器 authorized_keys(备注 memoremind-deploy)
 - 远程源: 代码由本机推送到服务器的 `server` remote(SSH); 服务器不再从 gitee 自行 fetch
   (服务器上未配置 gitee 凭据, `git fetch origin` 会失败); gitee 为主远程, GitHub 仅作备份
-- 编排: `<repo_dir>/backend-python/docker/docker-compose.yml`, 项目名 memoremind,
-  容器 memoremind-fastapi / memoremind-celery-beat / memoremind-celery-worker
+- 编排: `<repo_dir>/backend-python/docker/docker-compose.ci.yml`(从 ACR 拉取镜像), 项目名 memoremind,
+  镜像 `registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`, 容器
+  memoremind-fastapi / memoremind-celery-beat / memoremind-celery-worker
 - 端口映射只写 `"127.0.0.1:8066:8066"`: 服务只对宿主机回环开放, 公网访问统一走
   Nginx Proxy Manager 反代(NPM 与本服务同在 1panel-network, 代理目标写容器名
   `memoremind-fastapi:8066`)。若写回 `"8066:8066"`, Docker 会自动同时绑定
