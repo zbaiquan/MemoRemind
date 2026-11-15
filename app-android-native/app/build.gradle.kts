@@ -30,12 +30,13 @@ android {
         // 仅 arm64-v8a（对齐 CI 产物命名 app-native-android-arm64.apk）
         ndk { abiFilters += setOf("arm64-v8a") }
 
-        // 语音模型下载源可用 -PasrModelBaseUrl=<URL>/ 覆盖（默认 GitHub Release asr-model-v1）。
-        // 仓库设为私有或资产未部署时，指向任意可匿名访问的地址即可，无需改代码重新发版。
+        // 语音模型下载源可用 -PasrModelBaseUrl=<URL>/ 覆盖。
+        // 默认指向独立公开仓库 MemoRemind-Assets 的 raw 文件（可匿名 GET，国内可直连），
+        // 备用源为同一仓库的 Release 资产；两者都无需凭证。
         val asrModelBaseUrl = (project.findProperty("asrModelBaseUrl") as String?)
             ?.takeIf { it.isNotBlank() }
             ?.replace("\"", "")
-            ?: "https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/"
+            ?: "https://raw.githubusercontent.com/<OWNER>/MemoRemind-Assets/main/asr/"
         buildConfigField("String", "ASR_MODEL_BASE_URL", "\"$asrModelBaseUrl\"")
     }
 

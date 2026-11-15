@@ -158,6 +158,7 @@ Redis 不可用时退化为原行为、不阻断推送。
 
 | 版本 | 变更 |
 | --- | --- |
+| 1.2.3-rc3 | 语音模型资产托管到独立公开仓库，两版默认下载源改为 raw + Release 双源自动回退；修正 rc2 仍报 404 的部署缺口（2026-11-15，详见 [asr-model-download-fix-2026-11-15.md](asr-model-download-fix-2026-11-15.md) 第七节） |
 | 1.2.3-rc2 | 修复两版语音模型下载闪退（Compose 进度条 NPE）与静默失败；下载源支持构建期 / CI 变量覆盖（2026-11-15，详见 [asr-model-download-fix-2026-11-15.md](asr-model-download-fix-2026-11-15.md)） |
 | 1.2.2-rc2 | 修复原生版设置页服务器地址不回填（2026-11-05 真机验证通过） |
 | 1.2.2-rc1 | 登录页支持记住账号密码（原生 EncryptedSharedPreferences / Flutter 安全存储；2026-11-05 真机验证通过） |

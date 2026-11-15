@@ -14,7 +14,7 @@ on:
         required: false
         default: 'true'
       asr_model_base_url:
-        description: '语音模型下载源（可选；留空则用仓库变量 ASR_MODEL_BASE_URL，需可匿名访问）'
+        description: '语音模型下载源（可选；留空则用仓库变量 ASR_MODEL_BASE_URL，再为空则用代码内默认公开地址，需可匿名访问）'
         required: false
         default: ''
 

@@ -198,11 +198,12 @@ String _pickApkAsset(Release release, String packageName) {
 
 ## 五、上线前 Checklist
 
-- [ ] 把 `models/asr/` 下 5 个资产（3 模型 + 2 runtime .so）发布到 `asr-model-v1` Release
-      —— 2026-11-15 复核：GitHub 仓库为私有且该 tag 并无 Release，此前记录的「已完成」不成立，
-      详见 `docs/asr-model-download-fix-2026-11-15.md`
-- [ ] 验证模型下载 URL 可匿名访问（含代理环境）
-- [ ] 首次安装测试：语音按钮点击后触发模型下载 → 下载完成 → 识别可用
+- [x] 把 `models/asr/` 下 5 个资产（3 模型 + 2 runtime .so）发布到可匿名访问的地址
+      —— 2026-11-15 rc3：独立公开仓库 `<OWNER>/MemoRemind-Assets`，
+      raw 主源 + `asr-model-v1` Release 备源；主仓库保持 private，
+      详见 `docs/asr-model-download-fix-2026-11-15.md` 第七节
+- [x] 验证模型下载 URL 可匿名访问（5 个文件直连 HTTP 200，字节数与配置一致）
+- [ ] 首次安装测试：语音按钮点击后触发模型下载 → 下载完成 → 识别可用（需 arm64 真机）
 - [ ] 覆盖安装测试：旧版（模型内置）→ 新版（模型下载）数据兼容
 - [ ] 确认 `sherpa_onnx` 包的原生 .so 仅 arm64（`unzip -l app-release.apk | grep .so`）
 

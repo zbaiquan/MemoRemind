@@ -41,7 +41,7 @@ E/AndroidRuntime: FATAL EXCEPTION: main
 | `model.int8.onnx` | 26,342,340 | 流式 zipformer2 CTC 中文 int8 模型 |
 | `tokens.txt` | 13,366 | 词表 |
 | `bbpe.model` | 255,180 | BBPE 分词模型 |
-| `libonnxruntime.so` | 22,249,560 | 仅原生版按需下载（release 包不内置） |
+| `libonnxruntime.so` | 22,249,552 | 仅原生版按需下载（release 包不内置） |
 | `libsherpa-onnx-jni.so` | 4,771,760 | 仅原生版按需下载 |
 
 核实结果（通过本机代理，使用**已存在的本机凭证**做只读 API 查询）：
@@ -99,7 +99,10 @@ cp app-android-native/app/src/debug/jniLibs/arm64-v8a/*.so models/asr/
 ls -l models/asr/
 ```
 
-## 五、仍需人工完成的一步：把资产放到可匿名访问的地址
+## 五、资产托管（已于 2026-11-15 rc3 完成，详见第七节）
+
+> rc2 阶段此处记录的是「待人工完成」的两个备选方案；rc3 已采用独立公开资产仓库落地，
+> 以下内容保留作为决策参考，实际生效地址见第七节。
 
 代码只能保证「失败时说清楚、不闪退」，不能凭空变出下载源。二选一：
 
@@ -141,3 +144,51 @@ Settings → Variables 添加 `ASR_MODEL_BASE_URL`，或手动触发 workflow �
 3. 源不可用时：Snackbar 显示 `HTTP 404（模型资源未部署或不可匿名访问）`，**App 不退出**；
 4. 源可用时：进度条走到 100% 后进入识别，进度状态回落 null 不再触发 NPE；
 5. 回归 `docs/native-crash-investigation.md` 的「崩溃四」场景，确认仍无进程死亡路径。
+
+## 七、rc2 复盘与 rc3 修复（2026-11-15 补充）
+
+### 1. 为什么 rc2 装了新包仍然失败
+
+- CI 已正常产出 `v1.2.3-rc2` 的两个 APK（工作流 success、Release 8 个资产）；
+- 但仓库 Actions Variables 为空（`GET /actions/variables` → `total_count: 0`），
+  即 `ASR_MODEL_BASE_URL` 未注入，两个 APK 仍打 rc2 代码里的默认地址
+  `<OWNER>/MemoRemind/releases/download/asr-model-v1/`；
+- rc2 只修了代码缺陷与「可覆盖能力」，**没有完成资产托管**，所以安装后两版都仍报下载失败。
+  原生版从「闪退」变成「错误提示」，正是 Compose 进度条 NPE 修复生效的表现，不是新故障。
+
+### 2. 私有仓库的决定性影响（实证）
+
+| 检查 | 结果 |
+| --- | --- |
+| `GET /repos/<OWNER>/MemoRemind`（带本机已存凭证） | `"private": true` |
+| `GET /releases/tags/asr-model-v1`（带凭证） | `404`，该 tag 只有 git tag、没有 Release |
+| 带凭证列出全部 Releases | 仅 5 个 App 版本 tag，无模型 Release |
+| 匿名 GET 私有仓库里**确实存在**的 `v1.2.3-rc2` 资产 | `Not Found` |
+| 匿名 API 查 Gitee 镜像仓库 | `Not Found Project`（同为私有） |
+| 列出账号下 public 仓库 | 0 个，无现成公开托管点 |
+
+结论：即使把 5 个文件传到 `<OWNER>/MemoRemind` 的 Release，App 用不带凭证的裸 URL
+依然拿不到；而 token 按 AGENTS.md 红线绝不能写进 APK 或仓库。把主仓库改回 public
+也不可取（仓库转私有有安全原因）。因此必须换一个独立、可匿名访问的地址。
+
+### 3. rc3 落地：独立公开资产仓库 + 双源回退
+
+- 新建公开仓库 `<OWNER>/MemoRemind-Assets`（仅 5 个静态资产，无代码、无凭据），
+  主仓库 `<OWNER>/MemoRemind` 保持 private；
+- 同一批资产提供两条匿名路径：
+  - 主源：`https://raw.githubusercontent.com/<OWNER>/MemoRemind-Assets/main/asr/`（仓库文件）
+  - 备源：`https://github.com/<OWNER>/MemoRemind-Assets/releases/download/asr-model-v1/`（Release 资产）
+- 两版下载层改为按序遍历源列表，每个源都做 **HTTP 状态 + 文件大小** 双重校验，
+  任一源成功即写入；全部失败才把真实原因显示在界面并保留 `[ASR]` 日志；
+- 实测（不带任何凭证、直连）：5 个文件全部 `HTTP 200`，字节数与配置一致
+  （tokens 13,366 / bbpe 255,180 / jni 4,771,760 / onnxruntime 22,249,552 / model 26,342,340），
+  大文件约 2 MB/s；
+- 顺带修正 `AppConfig.ASR_RUNTIME_EXPECTED_SIZES` 中 `libonnxruntime.so` 的预期大小
+  （22,249,560 → 22,249,552，与从 git 历史恢复的实物一致；±2% 容差下不影响校验）。
+
+### 4. 遗留与验证
+
+- 首次安装「下载 → 识别」全链路仍需 **arm64 真机** 实测（x86_64 模拟器无法加载 arm64 .so）；
+- 手机网络需能直连 `raw.githubusercontent.com` 或 GitHub Release；若两者都被网络环境阻断，
+  可再配一个国内静态地址（对象存储 / CDN），通过 `--dart-define` / `-PasrModelBaseUrl` /
+  CI 变量覆盖，无需改代码重新发版。

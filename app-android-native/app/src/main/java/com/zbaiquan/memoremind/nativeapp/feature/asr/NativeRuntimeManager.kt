@@ -90,7 +90,7 @@ class NativeRuntimeManager(private val context: Context) {
                 val sizeOk = target.isFile && sizeWithinTolerance(target.length(), expected) &&
                     SherpaNativeLoader.isValidNativeLibrary(target)
                 if (!sizeOk) {
-                    downloadFile(name, target, completedBytes, totalExpected)
+                    downloadFile(name, target, completedBytes, totalExpected, expected)
                     if (!SherpaNativeLoader.isValidNativeLibrary(target)) {
                         throw IOException("下载内容不是有效的原生库: $name")
                     }
@@ -127,37 +127,60 @@ class NativeRuntimeManager(private val context: Context) {
         return abs(actual - expected).toDouble() / expected <= SIZE_TOLERANCE
     }
 
-    private fun downloadFile(name: String, target: File, baseBytes: Long, totalBytes: Long) {
-        val url = AppConfig.ASR_MODEL_BASE_URL + name
+    /**
+     * 按 AppConfig.ASR_MODEL_BASE_URLS 顺序尝试下载，任一源成功即返回。
+     * 每个源都做 HTTP 状态与文件大小双重校验，避免误把错误页（HTTP 200）写成 .so。
+     */
+    private fun downloadFile(
+        name: String,
+        target: File,
+        baseBytes: Long,
+        totalBytes: Long,
+        expected: Long,
+    ) {
         val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.delete()
-        val request = Request.Builder().url(url).build()
-        Log.i(TAG, "[ASR] 开始下载 $name <- $url")
-        client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                Log.e(TAG, "[ASR] HTTP ${resp.code} 下载 $name 失败: $url")
-                throw IOException("HTTP ${resp.code}（$url）")
-            }
-            val body = resp.body ?: throw IOException("HTTP ${resp.code} 响应体为空: $name")
-            body.byteStream().use { input ->
-                tmp.outputStream().use { output ->
-                    val buf = ByteArray(64 * 1024)
-                    var fileBytes = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        fileBytes += n
-                        downloadProgress.value =
-                            ((baseBytes + fileBytes).toFloat() / totalBytes).coerceIn(0f, 1f)
+        var lastFailure: IOException? = null
+        for (base in AppConfig.ASR_MODEL_BASE_URLS) {
+            val url = base + name
+            tmp.delete()
+            try {
+                Log.i(TAG, "[ASR] 开始下载 $name <- $url")
+                val request = Request.Builder().url(url).build()
+                client.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        Log.e(TAG, "[ASR] HTTP ${resp.code} 下载 $name 失败: $url")
+                        throw IOException("HTTP ${resp.code}（$url）")
+                    }
+                    val body = resp.body ?: throw IOException("HTTP ${resp.code} 响应体为空: $name")
+                    body.byteStream().use { input ->
+                        tmp.outputStream().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var fileBytes = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                                fileBytes += n
+                                downloadProgress.value =
+                                    ((baseBytes + fileBytes).toFloat() / totalBytes).coerceIn(0f, 1f)
+                            }
+                        }
                     }
                 }
+                if (expected > 0 && !sizeWithinTolerance(tmp.length(), expected)) {
+                    throw IOException("下载内容大小异常 ${tmp.length()}/预期 $expected（$url）")
+                }
+                if (!tmp.renameTo(target)) {
+                    target.delete() // 目标可能被置为只读，先删掉再复制
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                return
+            } catch (e: IOException) {
+                lastFailure = e
+                Log.w(TAG, "[ASR] 下载源不可用，尝试下一个: $url -> ${e.message}")
             }
         }
-        if (!tmp.renameTo(target)) {
-            target.delete() // 目标可能被置为只读，先删掉再复制
-            tmp.copyTo(target, overwrite = true)
-            tmp.delete()
-        }
+        throw lastFailure ?: IOException("无可用下载源: $name")
     }
 }

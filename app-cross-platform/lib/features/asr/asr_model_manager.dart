@@ -80,30 +80,54 @@ class AsrModelManager {
           continue;
         }
 
-        final url = '${AppConfig.asrModelBaseUrl}$name';
-        developer.log('[ASR] 开始下载 $name <- $url', name: 'ASR');
-        try {
-          await dio.download(
-            url,
-            file.path,
-            onReceiveProgress: (received, total) {
-              if (total <= 0) return;
-              // 当前文件进度折算到总进度
-              final fileProgress = received / total;
-              final overall = (completed + fileProgress) / totalFiles;
-              onProgress?.call(overall.clamp(0.0, 1.0));
-            },
-          );
-        } on DioException catch (e) {
-          final status = e.response?.statusCode;
-          lastError = status != null
-              ? 'HTTP $status（模型资源未部署或不可匿名访问）'
-              : '网络异常 ${e.type.name}';
-          developer.log(
-            '[ASR] 下载失败 $name: $lastError, url=$url',
-            name: 'ASR',
-            error: e,
-          );
+        // 按序尝试多个公开源：任一源返回的文件通过大小校验即采用，
+        // 避免某个域名被墙 / 返回 HTML 错误页时静默失败。
+        var downloaded = false;
+        String? failure;
+        for (final base in AppConfig.asrModelBaseUrls) {
+          final url = '$base$name';
+          developer.log('[ASR] 开始下载 $name <- $url', name: 'ASR');
+          try {
+            await dio.download(
+              url,
+              file.path,
+              onReceiveProgress: (received, total) {
+                if (total <= 0) return;
+                // 当前文件进度折算到总进度
+                final fileProgress = received / total;
+                final overall = (completed + fileProgress) / totalFiles;
+                onProgress?.call(overall.clamp(0.0, 1.0));
+              },
+            );
+            final expected = AppConfig.asrModelExpectedSizes[name] ?? 0;
+            final actual = await file.length();
+            if (expected > 0 && (actual - expected).abs() > expected * 0.02) {
+              failure = '下载内容大小异常 $actual/预期 $expected';
+              developer.log(
+                '[ASR] 源返回异常内容，尝试下一个: $url -> $failure',
+                name: 'ASR',
+              );
+              await _deleteIfExists(file);
+              continue;
+            }
+            downloaded = true;
+            break;
+          } on DioException catch (e) {
+            final status = e.response?.statusCode;
+            failure = status != null
+                ? 'HTTP $status（模型资源未部署或不可匿名访问）'
+                : '网络异常 ${e.type.name}';
+            developer.log(
+              '[ASR] 下载源不可用，尝试下一个: $url -> $failure',
+              name: 'ASR',
+              error: e,
+            );
+            await _deleteIfExists(file);
+          }
+        }
+        if (!downloaded) {
+          lastError = failure ?? '无可用下载源';
+          developer.log('[ASR] 下载失败 $name: $lastError', name: 'ASR');
           return false;
         }
         completed++;
@@ -122,6 +146,15 @@ class AsrModelManager {
       return false;
     } finally {
       dio.close();
+    }
+  }
+
+  /// 换源重试前删掉可能残留的半成品；删除失败不阻塞重试（写入会覆盖）。
+  static Future<void> _deleteIfExists(File file) async {
+    try {
+      if (file.existsSync()) await file.delete();
+    } catch (_) {
+      // 忽略
     }
   }
 }

@@ -33,6 +33,15 @@ object AppConfig {
     // 构建期可用 -PasrModelBaseUrl=<可匿名访问的地址>/ 覆盖，避免仓库私有 / 资产未部署时
     // 必须改代码重发版；具体说明见 docs/asr-model-download-fix-2026-11-15.md
     val ASR_MODEL_BASE_URL: String = BuildConfig.ASR_MODEL_BASE_URL
+
+    /** 备用源：同一公开资产仓库的 Release 资产，主源不可达时自动回退 */
+    private const val ASR_MODEL_FALLBACK_BASE_URL =
+        "https://github.com/<OWNER>/MemoRemind-Assets/releases/download/asr-model-v1/"
+
+    /** 按序尝试的下载源；去重避免构建期覆盖成同一地址时重复请求 */
+    val ASR_MODEL_BASE_URLS: List<String> =
+        listOf(ASR_MODEL_BASE_URL, ASR_MODEL_FALLBACK_BASE_URL).distinct()
+
     val ASR_MODEL_FILES = listOf("model.int8.onnx", "tokens.txt", "bbpe.model")
     /** 模型文件预期大小（字节），±2% 校验。实测自
      *  sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01（见 docs 说明）。 */
@@ -48,7 +57,7 @@ object AppConfig {
     // sherpa-onnx 1.13.8 arm64-v8a 提取（jni.so NEEDED 仅含 onnxruntime，无 c-api/cxx-api）。
     val ASR_RUNTIME_FILES = listOf("libonnxruntime.so", "libsherpa-onnx-jni.so")
     val ASR_RUNTIME_EXPECTED_SIZES = mapOf(
-        "libonnxruntime.so" to 22_249_560L,
+        "libonnxruntime.so" to 22_249_552L,
         "libsherpa-onnx-jni.so" to 4_771_760L,
     )
 }

@@ -42,15 +42,24 @@ class AppConfig {
 
   // ---- 端侧语音识别模型（路线1：模型不内置 APK，首次启动后台下载）----
 
-  /// 模型下载源。默认指向 asr-model-v1 Release；若该 Release 不可匿名访问
-  /// （仓库设为私有 / 资产未上传），构建时可用
-  /// `--dart-define=ASR_MODEL_BASE_URL=<可匿名访问的地址>/` 覆盖，无需改代码。
+  /// 主下载源：独立公开仓库 MemoRemind-Assets 的 raw 文件（可匿名 GET）。
+  /// 构建时可用 `--dart-define=ASR_MODEL_BASE_URL=<可匿名访问的地址>/` 覆盖。
   /// 目标目录下需存在 model.int8.onnx / tokens.txt / bbpe.model 三个文件。
   static const String asrModelBaseUrl = String.fromEnvironment(
     'ASR_MODEL_BASE_URL',
     defaultValue:
-        'https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/',
+        'https://raw.githubusercontent.com/<OWNER>/MemoRemind-Assets/main/asr/',
   );
+
+  /// 备用下载源：同一公开仓库的 Release 资产；主源失败时自动回退。
+  static const String asrModelFallbackBaseUrl =
+      'https://github.com/<OWNER>/MemoRemind-Assets/releases/download/asr-model-v1/';
+
+  /// 按序尝试的下载源（去重）。
+  static List<String> get asrModelBaseUrls =>
+      asrModelBaseUrl == asrModelFallbackBaseUrl
+          ? [asrModelBaseUrl]
+          : [asrModelBaseUrl, asrModelFallbackBaseUrl];
 
   /// 模型文件名清单（流式 zipformer2 CTC 中文 int8 模型）
   static const List<String> asrModelFiles = [
