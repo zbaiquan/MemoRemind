@@ -192,3 +192,18 @@ Settings → Variables 添加 `ASR_MODEL_BASE_URL`，或手动触发 workflow �
 - 手机网络需能直连 `raw.githubusercontent.com` 或 GitHub Release；若两者都被网络环境阻断，
   可再配一个国内静态地址（对象存储 / CDN），通过 `--dart-define` / `-PasrModelBaseUrl` /
   CI 变量覆盖，无需改代码重新发版。
+
+### 5. rc3 出包验证（2026-11-15 完成）
+
+| 检查项 | 结果 |
+| --- | --- |
+| TAG `v1.2.3-rc3` 触发的「Build & Release Android APK」 | `completed / success`（run 43676708839） |
+| Release 资产 | `app-flutter-arm64-v1.2.3-rc3.apk`（52,706,185 B）、`app-native-android-arm64-v1.2.3-rc3.apk`（5,593,148 B）及符号表/校验和 |
+| 匿名复测 5 个资产直链 | 全部 `HTTP 200`，字节数与两版 `EXPECTED_SIZES` 逐项一致 |
+| CI 空变量处理 | workflow 用 `if [ -n "$ASR_MODEL_BASE_URL" ]` 判断，仓库变量为空时不注入 define / Gradle 参数，回落代码内默认公开地址，不会出现空 URL |
+| 反查 APK 内字符串 | 两版均含主源 raw 地址 + 备源 `MemoRemind-Assets/releases/download/asr-model-v1/`，**旧 404 地址已不存在**；ABI 均为 `arm64-v8a` |
+| 双远程 | `main` 与 `v1.2.3-rc3` 在 gitee / github 哈希对齐（0 0） |
+
+决策：用户确认先采用现有「GitHub 公开仓库双源」方案，手机侧可用代理访问，
+**暂不启用 NAS / Halo 国内第三源**，待 arm64 真机验证后再评估。
+`Downloads/MemoRemind-ASR-assets.zip` 仅作为本地备用资产，不入库，需要时可一键搬到国内静态目录。
