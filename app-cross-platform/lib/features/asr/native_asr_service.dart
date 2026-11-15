@@ -44,18 +44,20 @@ class NativeAsrService implements SpeechEngine {
       if (!ready) {
         final ok = await AsrModelManager.downloadMissing();
         if (!ok) {
-          lastFailureReason = '语音模型下载失败，请检查网络后重试';
+          // 展示真实原因（HTTP 404 = 资源未部署 / 仓库私有，而不是让用户盲目检查网络）
+          lastFailureReason =
+              '语音模型下载失败（${AsrModelManager.lastError ?? '未知原因'}）';
           return false;
         }
       }
 
-      // 2) 通知原生层初始化识别器
+      // 2) 通知原生层初始化识别器：返回 null 表示成功，非 null 是原生层给出的失败原因
       final modelDir = await AsrModelManager.getModelDir();
-      final ok = await _channel.invokeMethod<bool>('ensureAvailable', {
+      final initError = await _channel.invokeMethod<String?>('ensureAvailable', {
         'modelDir': modelDir,
       });
-      if (ok != true) {
-        lastFailureReason = '原生识别器初始化失败';
+      if (initError != null) {
+        lastFailureReason = initError;
         return false;
       }
       return true;

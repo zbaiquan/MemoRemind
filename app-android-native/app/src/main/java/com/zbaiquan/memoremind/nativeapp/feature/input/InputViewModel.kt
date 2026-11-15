@@ -117,7 +117,12 @@ class InputViewModel(app: Application, private val container: AppContainer) :
             try {
                 val ready = speechEngine.ensureReady()
                 if (!ready) {
-                    _asrError.value = "语音识别资源下载失败，请检查网络后重试"
+                    // 展示真实失败原因（HTTP 状态码 / 校验失败），不要一律误导为"检查网络"
+                    val detail = container.nativeRuntimeManager.lastError
+                        ?: container.asrModelManager.lastError
+                        ?: "资源未就绪"
+                    Log.e(TAG, "[ASR] 语音资源准备失败: $detail")
+                    _asrError.value = "语音识别资源下载失败：$detail"
                     return@launch
                 }
                 _asrListening.value = true

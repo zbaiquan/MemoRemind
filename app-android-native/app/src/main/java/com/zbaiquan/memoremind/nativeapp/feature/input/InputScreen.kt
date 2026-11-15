@@ -142,15 +142,19 @@ fun InputScreen(nav: NavHostController, container: AppContainer) {
             )
 
             // 语音下载/识别状态条
-            if (asrPreparing && asrDownloadProgress != null) {
+            // 必须用局部 val 捕获当前进度：Compose 的 progress lambda 会在 semantics/绘制阶段
+            // 再次读取状态，若此处用 asrDownloadProgress!! 强行解引用，StateFlow 在两次重组间
+            // 变回 null 时会抛 NullPointerException 并杀死主线程（表现为点击下载后直接退出 App）。
+            val downloadProgress = asrDownloadProgress
+            if (asrPreparing && downloadProgress != null) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = { asrDownloadProgress!! },
+                    progress = { downloadProgress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "正在下载语音识别资源 ${(asrDownloadProgress!! * 100).toInt()}%",
+                    text = "正在下载语音识别资源 ${(downloadProgress * 100).toInt()}%",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

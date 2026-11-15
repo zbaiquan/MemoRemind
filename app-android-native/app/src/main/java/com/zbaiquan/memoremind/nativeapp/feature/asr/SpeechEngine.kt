@@ -60,9 +60,9 @@ class NativeSpeechEngine(
     )
 
     override suspend fun ensureReady(): Boolean {
-        val rtOk = runtimeManager.ensureRuntime()
-        val modelOk = modelManager.ensureModel()
-        return rtOk && modelOk
+        // 短路：推理库下载失败时不再继续下载 26MB 模型，且失败原因保持单一清晰
+        if (!runtimeManager.ensureRuntime()) return false
+        return modelManager.ensureModel()
     }
 
     override fun start() {

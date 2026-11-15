@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.util.Log
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
@@ -67,13 +68,24 @@ class NativeAsrService(
 
     /**
      * 初始化识别器。需在模型文件就绪后调用。
-     * @return true 表示初始化成功
+     * @return null 表示成功；否则返回可直接展示给用户的失败原因。
+     *
+     * 注意：OnlineRecognizer / OnlineStream 的 companion object 会执行
+     * System.loadLibrary("sherpa-onnx-jni")，加载失败抛的是 UnsatisfiedLinkError 等
+     * Error。必须 catch Throwable，否则未捕获的 Error 会直接杀死进程（表现为闪退）。
      */
-    fun ensureAvailable(modelDirPath: String): Boolean {
-        if (initialized && recognizer != null) return true
+    fun ensureAvailable(modelDirPath: String): String? {
+        if (initialized && recognizer != null) return null
         if (!isModelReady(modelDirPath)) {
-            Log.w(TAG, "模型文件未就绪: $modelDirPath")
-            return false
+            Log.w(TAG, "[ASR] 模型文件未就绪: $modelDirPath")
+            return "语音模型文件未就绪，请先下载模型"
+        }
+        // APK 仅打包 arm64-v8a 原生库，x86_64 模拟器加载必然失败，提前给出明确原因
+        val abis = Build.SUPPORTED_ABIS.toList()
+        if (abis.none { it.startsWith("arm64") }) {
+            val msg = "当前设备架构为 ${abis.firstOrNull() ?: "未知"}，语音识别库仅支持 arm64；请改用 arm64 模拟器/真机，或切换系统识别引擎"
+            Log.e(TAG, "[ASR] $msg")
+            return msg
         }
         modelDir = File(modelDirPath)
         return try {
@@ -99,10 +111,10 @@ class NativeAsrService(
             )
             recognizer = OnlineRecognizer(assetManager = null, config = config)
             initialized = true
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "识别器初始化失败", e)
-            false
+            null
+        } catch (e: Throwable) {
+            Log.e(TAG, "[ASR] 识别器初始化失败", e)
+            "识别器初始化失败：${e.message ?: e.javaClass.simpleName}"
         }
     }
 
@@ -113,21 +125,26 @@ class NativeAsrService(
             return false
         }
         if (!initialized) {
-            val ok = ensureAvailable(modelDirPath)
-            if (!ok) {
-                Log.e(TAG, "识别器未就绪，无法开始")
+            val initError = ensureAvailable(modelDirPath)
+            if (initError != null) {
+                Log.e(TAG, "[ASR] 识别器未就绪，无法开始: $initError")
                 return false
             }
         }
         val rec = recognizer ?: return false
         val bufferSize = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        audioRecord = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            SAMPLE_RATE,
-            CHANNEL_CONFIG,
-            AUDIO_FORMAT,
-            bufferSize * 2,
-        )
+        audioRecord = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                CHANNEL_CONFIG,
+                AUDIO_FORMAT,
+                bufferSize * 2,
+            )
+        } catch (e: Throwable) {
+            Log.e(TAG, "[ASR] AudioRecord 构造失败", e)
+            return false
+        }
         if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
             Log.e(TAG, "AudioRecord 初始化失败")
             audioRecord?.release()
@@ -198,8 +215,8 @@ class NativeAsrService(
                     rec.reset(stream)
                 }
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "识别循环异常", e)
+        } catch (e: Throwable) {
+            Log.e(TAG, "[ASR] 识别循环异常", e)
         } finally {
             stream.release()
         }

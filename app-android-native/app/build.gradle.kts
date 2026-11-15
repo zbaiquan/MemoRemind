@@ -29,6 +29,14 @@ android {
 
         // 仅 arm64-v8a（对齐 CI 产物命名 app-native-android-arm64.apk）
         ndk { abiFilters += setOf("arm64-v8a") }
+
+        // 语音模型下载源可用 -PasrModelBaseUrl=<URL>/ 覆盖（默认 GitHub Release asr-model-v1）。
+        // 仓库设为私有或资产未部署时，指向任意可匿名访问的地址即可，无需改代码重新发版。
+        val asrModelBaseUrl = (project.findProperty("asrModelBaseUrl") as String?)
+            ?.takeIf { it.isNotBlank() }
+            ?.replace("\"", "")
+            ?: "https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/"
+        buildConfigField("String", "ASR_MODEL_BASE_URL", "\"$asrModelBaseUrl\"")
     }
 
     signingConfigs {

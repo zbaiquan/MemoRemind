@@ -38,6 +38,11 @@ class NativeRuntimeManager(private val context: Context) {
     /** 下载进度：null = 未在下载；0..1 = 下载中 */
     val downloadProgress = MutableStateFlow<Float?>(null)
 
+    /** 最近一次失败原因（用于界面提示与问题定位）；成功或未开始下载时为 null */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     /** 串行化下载：避免重复点击/多个入口同时写同一批文件 */
     private val downloadMutex = Mutex()
 
@@ -64,9 +69,10 @@ class NativeRuntimeManager(private val context: Context) {
     }
 
     suspend fun ensureRuntime(): Boolean = withContext(Dispatchers.IO) {
+        lastError = null
         if (isRuntimeReady()) return@withContext true
         if (!downloadMutex.tryLock()) {
-            Log.w(TAG, "已有 runtime 下载任务进行中，忽略重复 ensureRuntime")
+            Log.w(TAG, "[ASR] 已有 runtime 下载任务进行中，忽略重复 ensureRuntime")
             return@withContext false
         }
         runtimeDir.mkdirs()
@@ -95,7 +101,8 @@ class NativeRuntimeManager(private val context: Context) {
             }
             val ok = isRuntimeReady()
             if (!ok) {
-                Log.e(TAG, "下载完成但 runtime 校验未通过")
+                lastError = "推理库校验未通过（大小或 ELF 格式不符）"
+                Log.e(TAG, "[ASR] $lastError")
                 staged.forEach { it.delete() }
             }
             ok
@@ -104,7 +111,8 @@ class NativeRuntimeManager(private val context: Context) {
             staged.forEach { it.delete() }
             throw e
         } catch (e: Throwable) {
-            Log.e(TAG, "runtime 下载失败", e)
+            lastError = e.message ?: e.javaClass.simpleName
+            Log.e(TAG, "[ASR] runtime 下载失败: $lastError", e)
             staged.forEach { it.delete() }
             false
         } finally {
@@ -124,8 +132,12 @@ class NativeRuntimeManager(private val context: Context) {
         val tmp = File(target.parentFile, "${target.name}.tmp")
         tmp.delete()
         val request = Request.Builder().url(url).build()
+        Log.i(TAG, "[ASR] 开始下载 $name <- $url")
         client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} 下载 $name 失败")
+            if (!resp.isSuccessful) {
+                Log.e(TAG, "[ASR] HTTP ${resp.code} 下载 $name 失败: $url")
+                throw IOException("HTTP ${resp.code}（$url）")
+            }
             val body = resp.body ?: throw IOException("HTTP ${resp.code} 响应体为空: $name")
             body.byteStream().use { input ->
                 tmp.outputStream().use { output ->

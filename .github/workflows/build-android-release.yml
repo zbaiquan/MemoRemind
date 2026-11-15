@@ -13,6 +13,10 @@ on:
         description: '是否同时构建原生 Android 版（android-native 目录存在时生效）'
         required: false
         default: 'true'
+      asr_model_base_url:
+        description: '语音模型下载源（可选；留空则用仓库变量 ASR_MODEL_BASE_URL，需可匿名访问）'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -123,13 +127,21 @@ jobs:
           echo "Resolved: versionName=$VNAME versionCode=$VCODE"
 
       - name: Build release APK
+        env:
+          ASR_MODEL_BASE_URL: ${{ inputs.asr_model_base_url || vars.ASR_MODEL_BASE_URL }}
         run: |
+          # 下载源可覆盖：仓库变量 / 手动触发参数非空时注入，为空则用 AppConfig 默认值
+          DART_DEFINES=()
+          if [ -n "$ASR_MODEL_BASE_URL" ]; then
+            DART_DEFINES+=(--dart-define="ASR_MODEL_BASE_URL=$ASR_MODEL_BASE_URL")
+          fi
           flutter build apk --release \
             --build-name="$VERSION_NAME" \
             --build-number="$VERSION_CODE" \
             --target-platform android-arm64 \
             --obfuscate \
-            --split-debug-info=build/debug-info
+            --split-debug-info=build/debug-info \
+            "${DART_DEFINES[@]}"
 
       - name: Verify APK version & signature
         run: |
@@ -241,6 +253,7 @@ jobs:
         if: steps.check.outputs.exists == 'true'
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          ASR_MODEL_BASE_URL: ${{ inputs.asr_model_base_url || vars.ASR_MODEL_BASE_URL }}
         run: |
           if [ -n "$INPUT_VERSION_NAME" ]; then
             VNAME="$INPUT_VERSION_NAME"
@@ -250,11 +263,17 @@ jobs:
             VNAME="1.0.0"
           fi
           VCODE=$(( VERSION_CODE_BASE + ${{ github.run_number }} ))
+          # 下载源可覆盖：仓库变量 / 手动触发参数非空时注入，为空则用 BuildConfig 默认值
+          GRADLE_ARGS=()
+          if [ -n "$ASR_MODEL_BASE_URL" ]; then
+            GRADLE_ARGS+=(-PasrModelBaseUrl="$ASR_MODEL_BASE_URL")
+          fi
           ./gradlew assembleRelease \
             -PversionName="$VNAME" \
             -PversionCode="$VCODE" \
             -Prelease \
-            --no-daemon
+            --no-daemon \
+            "${GRADLE_ARGS[@]}"
 
       - name: Verify native APK
         if: steps.check.outputs.exists == 'true'

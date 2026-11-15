@@ -1,5 +1,6 @@
 package com.k2fsa.sherpa.onnx
 
+import android.os.Build
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -41,6 +42,14 @@ object SherpaNativeLoader {
     fun load(): Boolean {
         if (loaded) return true
         lastError = null
+        // 本项目只分发 arm64-v8a 推理库（APK abiFilters 同样只保留 arm64）。
+        // x86_64 模拟器上 dlopen 必然失败，提前给出可操作的提示，避免被误判为下载失败或闪退。
+        val abis = Build.SUPPORTED_ABIS.toList()
+        if (abis.none { it.startsWith("arm64") }) {
+            lastError = "当前设备架构为 ${abis.firstOrNull() ?: "未知"}，语音库仅支持 arm64；请改用 arm64 模拟器/真机，或切换系统识别引擎"
+            Log.e(TAG, "[ASR] $lastError")
+            return false
+        }
         return try {
             val dir = nativeLibDir
             if (dir == null) {

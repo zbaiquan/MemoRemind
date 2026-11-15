@@ -37,6 +37,11 @@ class AsrModelManager(private val context: Context) {
     /** 下载进度：null = 未在下载；0..1 = 下载中 */
     val downloadProgress = MutableStateFlow<Float?>(null)
 
+    /** 最近一次失败原因（用于界面提示与问题定位）；成功或未开始下载时为 null */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     /** 串行化下载：避免重复点击/多个入口同时写同一批文件 */
     private val downloadMutex = Mutex()
 
@@ -62,9 +67,10 @@ class AsrModelManager(private val context: Context) {
      * 先写 .tmp 再原子重命名；任一文件失败则清理本次半成品并返回 false。
      */
     suspend fun ensureModel(): Boolean = withContext(Dispatchers.IO) {
+        lastError = null
         if (isModelReady()) return@withContext true
         if (!downloadMutex.tryLock()) {
-            Log.w(TAG, "已有下载任务进行中，忽略重复 ensureModel")
+            Log.w(TAG, "[ASR] 已有下载任务进行中，忽略重复 ensureModel")
             return@withContext false
         }
         modelDir.mkdirs()
@@ -89,7 +95,8 @@ class AsrModelManager(private val context: Context) {
             }
             val ok = isModelReady()
             if (!ok) {
-                Log.e(TAG, "下载完成但模型校验未通过")
+                lastError = "模型文件校验未通过（大小与预期不符）"
+                Log.e(TAG, "[ASR] $lastError")
                 staged.forEach { it.delete() }
             }
             ok
@@ -98,7 +105,8 @@ class AsrModelManager(private val context: Context) {
             staged.forEach { it.delete() }
             throw e
         } catch (e: Throwable) {
-            Log.e(TAG, "模型下载失败", e)
+            lastError = e.message ?: e.javaClass.simpleName
+            Log.e(TAG, "[ASR] 模型下载失败: $lastError", e)
             staged.forEach { it.delete() }
             false
         } finally {
@@ -119,8 +127,14 @@ class AsrModelManager(private val context: Context) {
         val tmp = File(target.parentFile, "${target.name}.tmp")
         tmp.delete()
         val request = Request.Builder().url(url).build()
+        Log.i(TAG, "[ASR] 开始下载 $name <- $url")
         client.newCall(request).execute().use { resp ->
-            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} 下载 $name 失败")
+            if (!resp.isSuccessful) {
+                // 404/403 最常见的原因是"模型资产未部署"或"仓库私有导致匿名不可访问"，
+                // 不是用户网络问题，务必把状态码写进日志与界面提示，避免误导为"检查网络"。
+                Log.e(TAG, "[ASR] HTTP ${resp.code} 下载 $name 失败: $url")
+                throw IOException("HTTP ${resp.code}（$url）")
+            }
             val body = resp.body ?: throw IOException("HTTP ${resp.code} 响应体为空: $name")
             body.byteStream().use { input ->
                 tmp.outputStream().use { output ->

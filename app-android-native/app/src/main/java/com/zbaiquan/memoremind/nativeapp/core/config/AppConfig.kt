@@ -1,5 +1,7 @@
 package com.zbaiquan.memoremind.nativeapp.core.config
 
+import com.zbaiquan.memoremind.nativeapp.BuildConfig
+
 /** 全局常量与构建期配置（对齐 app-cross-platform 的 AppConfig） */
 object AppConfig {
     const val APP_NAME = "MemoRemind"
@@ -28,8 +30,9 @@ object AppConfig {
     const val NATIVE_SHA_FILE = "SHA256SUMS-native.txt"
 
     // ---- 端侧语音识别模型（模型不内置 APK，首次使用后台下载）----
-    const val ASR_MODEL_BASE_URL =
-        "https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/"
+    // 构建期可用 -PasrModelBaseUrl=<可匿名访问的地址>/ 覆盖，避免仓库私有 / 资产未部署时
+    // 必须改代码重发版；具体说明见 docs/asr-model-download-fix-2026-11-15.md
+    val ASR_MODEL_BASE_URL: String = BuildConfig.ASR_MODEL_BASE_URL
     val ASR_MODEL_FILES = listOf("model.int8.onnx", "tokens.txt", "bbpe.model")
     /** 模型文件预期大小（字节），±2% 校验。实测自
      *  sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01（见 docs 说明）。 */

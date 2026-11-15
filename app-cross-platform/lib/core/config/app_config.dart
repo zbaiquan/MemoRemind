@@ -42,10 +42,15 @@ class AppConfig {
 
   // ---- 端侧语音识别模型（路线1：模型不内置 APK，首次启动后台下载）----
 
-  /// 模型下载源（GitHub Release 资产，自用，公开访问）。
-  /// 需把 model.int8.onnx / tokens.txt / bbpe.model 三个文件上传到该 release。
-  static const String asrModelBaseUrl =
-      'https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/';
+  /// 模型下载源。默认指向 asr-model-v1 Release；若该 Release 不可匿名访问
+  /// （仓库设为私有 / 资产未上传），构建时可用
+  /// `--dart-define=ASR_MODEL_BASE_URL=<可匿名访问的地址>/` 覆盖，无需改代码。
+  /// 目标目录下需存在 model.int8.onnx / tokens.txt / bbpe.model 三个文件。
+  static const String asrModelBaseUrl = String.fromEnvironment(
+    'ASR_MODEL_BASE_URL',
+    defaultValue:
+        'https://github.com/<OWNER>/MemoRemind/releases/download/asr-model-v1/',
+  );
 
   /// 模型文件名清单（流式 zipformer2 CTC 中文 int8 模型）
   static const List<String> asrModelFiles = [
