@@ -86,5 +86,16 @@ class Settings:
     ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "")
 
+    # ---------- 启动数据库等待 ----------
+    # 容器编排下 MySQL 可能晚于本服务就绪：启动时按指数退避重试连接，
+    # 超过最长等待时间仍不可用则终止启动，避免在平台配置未加载时对外服务。
+    DB_STARTUP_MAX_WAIT_SECONDS: int = int(os.getenv("DB_STARTUP_MAX_WAIT_SECONDS", "180"))
+    DB_STARTUP_INITIAL_BACKOFF_SECONDS: float = float(
+        os.getenv("DB_STARTUP_INITIAL_BACKOFF_SECONDS", "2")
+    )
+    DB_STARTUP_MAX_BACKOFF_SECONDS: float = float(
+        os.getenv("DB_STARTUP_MAX_BACKOFF_SECONDS", "15")
+    )
+
 
 settings = Settings()
