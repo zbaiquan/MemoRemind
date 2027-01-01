@@ -20,8 +20,13 @@ class AppConfig {
 
   // ---- 应用内更新（GitHub Release，公开信息，非敏感）----
 
-  /// 发布仓库（GitHub Releases）
-  static const String updateGithubOwner = '<OWNER>';
+  /// 发布仓库（GitHub Releases）。
+  /// 构建期通过 `--dart-define=GITHUB_OWNER=<owner>` 注入，默认占位符，
+  /// 避免把个人账号名写进公开仓库；CI 可直接用 `${{ github.repository_owner }}`。
+  static const String updateGithubOwner = String.fromEnvironment(
+    'GITHUB_OWNER',
+    defaultValue: '<OWNER>',
+  );
   static const String updateGithubRepo = 'MemoRemind';
 
   /// Android 应用包名，用于拼接 ota_update 的 FileProvider authority
@@ -43,17 +48,30 @@ class AppConfig {
   // ---- 端侧语音识别模型（路线1：模型不内置 APK，首次启动后台下载）----
 
   /// 主下载源：独立公开仓库 MemoRemind-Assets 的 raw 文件（可匿名 GET）。
-  /// 构建时可用 `--dart-define=ASR_MODEL_BASE_URL=<可匿名访问的地址>/` 覆盖。
+  /// 构建时可用 `--dart-define=ASR_MODEL_BASE_URL=<可匿名访问的地址>/` 覆盖；
+  /// 未显式覆盖时按注入的 `GITHUB_OWNER` 自动派生，owner 未注入则保持占位符。
   /// 目标目录下需存在 model.int8.onnx / tokens.txt / bbpe.model 三个文件。
-  static const String asrModelBaseUrl = String.fromEnvironment(
+  static const String _asrModelBaseUrlOverride = String.fromEnvironment(
     'ASR_MODEL_BASE_URL',
-    defaultValue:
-        'https://raw.githubusercontent.com/<OWNER>/MemoRemind-Assets/main/asr/',
+    defaultValue: '',
+  );
+  static const String _asrModelFallbackBaseUrlOverride = String.fromEnvironment(
+    'ASR_MODEL_FALLBACK_BASE_URL',
+    defaultValue: '',
   );
 
+  static String get asrModelBaseUrl {
+    if (_asrModelBaseUrlOverride.isNotEmpty) return _asrModelBaseUrlOverride;
+    return 'https://raw.githubusercontent.com/$updateGithubOwner/MemoRemind-Assets/main/asr/';
+  }
+
   /// 备用下载源：同一公开仓库的 Release 资产；主源失败时自动回退。
-  static const String asrModelFallbackBaseUrl =
-      'https://github.com/<OWNER>/MemoRemind-Assets/releases/download/asr-model-v1/';
+  static String get asrModelFallbackBaseUrl {
+    if (_asrModelFallbackBaseUrlOverride.isNotEmpty) {
+      return _asrModelFallbackBaseUrlOverride;
+    }
+    return 'https://github.com/$updateGithubOwner/MemoRemind-Assets/releases/download/asr-model-v1/';
+  }
 
   /// 按序尝试的下载源（去重）。
   static List<String> get asrModelBaseUrls =>

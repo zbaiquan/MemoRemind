@@ -13,7 +13,7 @@ MemoRemind 后端部署指南。
 | `docker/docker-compose.standalone.yml` | 本地构建 | 自带 | 全新环境自测 |
 | `docker/docker-compose.standalone.ci.yml` | 阿里云 ACR 拉取 | 自带 | 全新环境生产部署 |
 
-镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`（或版本号），由 GitHub Actions 构建推送（同时推送 GHCR `ghcr.io/<owner>/memoremind-backend`）。
+镜像地址：`registry.cn-shenzhen.aliyuncs.com/<ACR_NAMESPACE>/memoremind:main`（或版本号），由 GitHub Actions 构建推送（同时推送 GHCR `ghcr.io/<OWNER>/memoremind-backend`）；`<ACR_NAMESPACE>` 由部署机 `.env` 中的 `ALIYUN_ACR_NAMESPACE` 注入，不写入仓库。
 
 ## 前置要求
 
@@ -79,11 +79,12 @@ docker compose -f docker/docker-compose.ci.yml logs -f fastapi
 MYSQL_PASSWORD=你的MySQL密码
 REDIS_PASSWORD=你的Redis密码
 ADMIN_PASSWORD=你的管理员密码
+ALIYUN_ACR_NAMESPACE=你的ACR命名空间
 ```
 
 `docker compose` 会自动加载 compose 文件同目录下的 `.env`。注意 `.env` 中的密码必须与 1panel 中 MySQL 用户 `reminder_user`、Redis 的实际密码一致。
 
-> 备份约定：`.env` 备份放在仓库目录之外（服务器为 `<SERVER_PATH>`，文件名带时间戳、权限 600），不要在仓库内留 `.env.bak*`。
+> 备份约定：`.env` 备份放在仓库目录之外（服务器为 `<BACKUP_DIR>/`，文件名带时间戳、权限 600），不要在仓库内留 `.env.bak*`。
 
 4. 若服务器上存在旧命名容器（ai-reminder-*），先按上文步骤清理，避免容器名和 8066 端口冲突
 5. 打开 1panel → 容器 → 编排 → 创建编排

@@ -19,6 +19,7 @@
 ## 工作方式
 
 1. 版本检测：`GET api.github.com/repos/<OWNER>/MemoRemind/releases/latest`
+   （`<OWNER>` 为构建期注入：Flutter 用 `--dart-define=GITHUB_OWNER`，原生用 `-PgithubOwner` / `GITHUB_OWNER`；CI 直接用 `github.repository_owner`，仓库内不写死账号名）
    （实测更正：本仓库 workflow 未设 `prerelease`，因此 `-rc` 等含连字符的 tag **同样会被标为
    Latest**——`v1.0.6-rc1` 已是 Latest，客户端能正常检测到它，并不存在"-rc 自动排除"的行为。
    若希望 RC 不推荐给普通安装，需在 `build-android-release.yml` 的 release 步骤显式加

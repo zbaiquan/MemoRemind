@@ -18,7 +18,8 @@ object AppConfig {
     const val TIMELINE_PAGE_SIZE = 50
 
     // ---- 应用内更新（GitHub Release，公开信息，非敏感）----
-    const val UPDATE_GITHUB_OWNER = "<OWNER>"
+    /** 构建期通过 -PgithubOwner / GITHUB_OWNER 注入，默认占位符 */
+    const val UPDATE_GITHUB_OWNER = BuildConfig.GITHUB_OWNER
     const val UPDATE_GITHUB_REPO = "MemoRemind"
     const val UPDATE_CHECK_TIMEOUT_MS = 15_000L
     const val UPDATE_POLICY_PATH = "/api/app/version"
@@ -34,9 +35,8 @@ object AppConfig {
     // 必须改代码重发版；具体说明见 docs/asr-model-download-fix-2026-11-15.md
     val ASR_MODEL_BASE_URL: String = BuildConfig.ASR_MODEL_BASE_URL
 
-    /** 备用源：同一公开资产仓库的 Release 资产，主源不可达时自动回退 */
-    private const val ASR_MODEL_FALLBACK_BASE_URL =
-        "https://github.com/<OWNER>/MemoRemind-Assets/releases/download/asr-model-v1/"
+    /** 备用源：同一公开资产仓库的 Release 资产，主源不可达时自动回退（构建期注入） */
+    private val ASR_MODEL_FALLBACK_BASE_URL: String = BuildConfig.ASR_MODEL_FALLBACK_BASE_URL
 
     /** 按序尝试的下载源；去重避免构建期覆盖成同一地址时重复请求 */
     val ASR_MODEL_BASE_URLS: List<String> =

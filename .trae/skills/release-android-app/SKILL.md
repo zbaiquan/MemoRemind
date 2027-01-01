@@ -8,8 +8,9 @@ description: Release a new MemoRemind Android APK by merging to main, pushing bo
 把代码合并到 main、推双远程、打 `v*` tag 触发 CI，然后验证 APK 构建结果与签名。
 APK 是正式发版渠道；同一 tag 还会顺带触发后端镜像构建（GHCR + 阿里云 ACR）。
 
-> 安全约定：不在本文件记录任何密码/密钥/内网地址（见根目录 AGENTS.md）。
+> 安全约定：不在本文件记录任何密码/密钥/内网地址/个人账号名（见根目录 AGENTS.md）。
 > 签名 JKS 只存在于开发者本地与 GitHub Secrets，脚本只读取 APK 内的公开证书做指纹比对。
+> 本地运行校验脚本前需设置环境变量 `GITHUB_OWNER`（仓库内不写死账号名）。
 
 ## 执行顺序
 
@@ -30,6 +31,7 @@ APK 是正式发版渠道；同一 tag 还会顺带触发后端镜像构建（GH
 4. **轮询两个 workflow 直到完成**（APK 构建约 5-8 分钟，镜像约 2-4 分钟）。用脚本：
 
    ```powershell
+   $env:GITHUB_OWNER="<你的GitHub账号名>"
    python .trae/skills/release-android-app/scripts/check-builds.py --tag v1.0.5 --wait
    ```
 

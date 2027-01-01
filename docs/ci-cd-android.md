@@ -58,6 +58,14 @@ git push gitee v1.0.3
 | `KEY_ALIAS` / `KEY_PASSWORD` / `STORE_PASSWORD` | `key.properties` 中对应值 | 否 |
 | `GITEE_TOKEN` | Gitee 私人令牌（`projects` 权限），用于上传 APK 到 Gitee 发行版 | 否（不配则只发 GitHub） |
 
+### GitHub 仓库 Variables
+| Variable | 内容 | 必需 |
+| --- | --- | --- |
+| `GITEE_OWNER` | Gitee 账号名，用于同步发行版到 Gitee（不写入仓库） | 否（不配则跳过 Gitee 同步） |
+| `ASR_MODEL_BASE_URL` | 语音模型下载主源；留空则按 `github.repository_owner` 自动派生 | 否 |
+
+> GitHub owner 由 workflow 的 `github.repository_owner` 动态注入到两版 App（`--dart-define=GITHUB_OWNER` / `-PgithubOwner`），仓库内不写死个人账号名。本地打包需对应传 `GITHUB_OWNER`、`ASR_MODEL_BASE_URL`。
+
 生成 keystore base64（PowerShell）：
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("app-cross-platform\android\app\upload-keystore.jks"))

@@ -2,8 +2,8 @@
 """验证 GitHub Release 中某 tag 的 APK 签名证书。
 
 用法:
-    python verify-apk.py --tag v1.0.5
-    python verify-apk.py --tag v1.0.5 --proxy http://127.0.0.1:7897
+    GITHUB_OWNER=<owner> python verify-apk.py --tag v1.0.5
+    GITHUB_OWNER=<owner> python verify-apk.py --tag v1.0.5 --proxy http://127.0.0.1:7897
     python verify-apk.py --apk C:\\path\\to\\app-release.apk
 
 退出码: 0=固定 JKS 签名; 1=CI 兜底临时自签名或解析失败; 2=下载/网络失败
@@ -20,7 +20,8 @@ import tempfile
 import urllib.request
 import zipfile
 
-OWNER = "<OWNER>"
+# 仓库内不写死个人账号名，运行前通过环境变量 GITHUB_OWNER 注入
+OWNER = os.environ.get("GITHUB_OWNER") or "<OWNER>"
 REPO = "MemoRemind"
 # CI 兜底一次性自签名 keystore 的固定 CN（见 .github/workflows/build-android-release.yml）
 FALLBACK_CN_MARKER = "MemoRemind CI"

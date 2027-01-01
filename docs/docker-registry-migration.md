@@ -29,7 +29,7 @@ MemoRemind 的 CI 曾误把镜像推送到另一个项目的阿里云 ACR 仓库
 
 - **仓库名不在任何 GitHub 变量里**：`memoremind` 是 workflow 内的硬编码字符串，
   因此迁移无需用户改动 GitHub 配置；如以后改名，需同步修改 workflow ×2、compose ×2 与文档。
-- 凭据为 Environment 级 secrets，Environment 名为「阿里云Docker镜像仓库」：
+- 凭据为 Environment 级 secrets，Environment 名以 `.github/workflows/build-docker-image.yml` 中声明的 `<ACR_ENVIRONMENT>` 为准：
   `ALIYUN_ACR_REGISTRY`、`ALIYUN_ACR_NAMESPACE`、`ALIYUN_ACR_USERNAME`、`ALIYUN_ACR_PASSWORD`。
   ACR 固定密码凭据是**命名空间级通用**的，对新仓库天然具备 pull/push 权限，无需重建。
 - 标签规则不变：`main` 分支 → `main` + `日期-SHA`；`v*` 标签 → 版本号 + `latest`。

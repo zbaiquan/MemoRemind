@@ -167,7 +167,7 @@ cat keystore.b64.txt
 >
 > ⚠️【重点】Secret **名称大小写必须完全一致**。如果写错（例如 `Keystore_Base64`），CI 读不到值，不会报错，而是**静默回退到兜底临时自签名**，打出来的包依然无法覆盖升级——这是最隐蔽的坑。
 >
-> ⚠️【重点】本项目的 4 个签名 Secret 配置在 **仓库级 Secrets** 即可（不是 Environment，不是 Dependabot，不是 Codespaces）。注意区分：阿里云镜像仓库的 Secret 才需要挂在「阿里云Docker镜像仓库」Environment 下，签名 Secret 不要挂错位置。
+> ⚠️【重点】本项目的 4 个签名 Secret 配置在 **仓库级 Secrets** 即可（不是 Environment，不是 Dependabot，不是 Codespaces）。注意区分：阿里云镜像仓库的 Secret 才需要挂在 workflow 声明的 `<ACR_ENVIRONMENT>` Environment 下，签名 Secret 不要挂错位置。
 
 ---
 

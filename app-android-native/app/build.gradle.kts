@@ -30,14 +30,25 @@ android {
         // 仅 arm64-v8a（对齐 CI 产物命名 app-native-android-arm64.apk）
         ndk { abiFilters += setOf("arm64-v8a") }
 
-        // 语音模型下载源可用 -PasrModelBaseUrl=<URL>/ 覆盖。
-        // 默认指向独立公开仓库 MemoRemind-Assets 的 raw 文件（可匿名 GET，国内可直连），
-        // 备用源为同一仓库的 Release 资产；两者都无需凭证。
-        val asrModelBaseUrl = (project.findProperty("asrModelBaseUrl") as String?)
-            ?.takeIf { it.isNotBlank() }
-            ?.replace("\"", "")
-            ?: "https://raw.githubusercontent.com/<OWNER>/MemoRemind-Assets/main/asr/"
+        // 发布 owner 与语音模型下载源均支持构建期注入，仓库内只留占位符：
+        //   -PgithubOwner=<owner> / 环境变量 GITHUB_OWNER
+        //   -PasrModelBaseUrl=<URL>/ / 环境变量 ASR_MODEL_BASE_URL
+        //   -PasrModelFallbackBaseUrl=<URL>/ / 环境变量 ASR_MODEL_FALLBACK_BASE_URL
+        // 未显式覆盖下载源时按 owner 自动派生；owner 未注入则保持 <OWNER> 占位。
+        fun injected(prop: String, env: String): String? =
+            ((project.findProperty(prop) as String?)?.takeIf { it.isNotBlank() }
+                ?: System.getenv(env)?.takeIf { it.isNotBlank() })
+                ?.replace("\"", "")
+
+        val githubOwner = injected("githubOwner", "GITHUB_OWNER") ?: "<OWNER>"
+        val asrModelBaseUrl = injected("asrModelBaseUrl", "ASR_MODEL_BASE_URL")
+            ?: "https://raw.githubusercontent.com/$githubOwner/MemoRemind-Assets/main/asr/"
+        val asrModelFallbackBaseUrl =
+            injected("asrModelFallbackBaseUrl", "ASR_MODEL_FALLBACK_BASE_URL")
+                ?: "https://github.com/$githubOwner/MemoRemind-Assets/releases/download/asr-model-v1/"
+        buildConfigField("String", "GITHUB_OWNER", "\"$githubOwner\"")
         buildConfigField("String", "ASR_MODEL_BASE_URL", "\"$asrModelBaseUrl\"")
+        buildConfigField("String", "ASR_MODEL_FALLBACK_BASE_URL", "\"$asrModelFallbackBaseUrl\"")
     }
 
     signingConfigs {

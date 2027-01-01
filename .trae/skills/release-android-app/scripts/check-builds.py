@@ -2,9 +2,9 @@
 """查询（可选轮询）某 tag 触发的 GitHub Actions 构建状态。
 
 用法:
-    python check-builds.py --tag v1.0.5
-    python check-builds.py --tag v1.0.5 --wait
-    python check-builds.py --tag v1.0.5 --proxy http://127.0.0.1:7897
+    GITHUB_OWNER=<owner> python check-builds.py --tag v1.0.5
+    GITHUB_OWNER=<owner> python check-builds.py --tag v1.0.5 --wait
+    GITHUB_OWNER=<owner> python check-builds.py --tag v1.0.5 --proxy http://127.0.0.1:7897
 
 退出码: 0=APK 与镜像构建均 success（或 --wait 前两者都已完成且 APK success）;
        1=有构建失败或 APK 未成功; 2=网络/API 失败
@@ -18,7 +18,8 @@ import sys
 import time
 import urllib.request
 
-OWNER = "<OWNER>"
+# 仓库内不写死个人账号名，运行前通过环境变量 GITHUB_OWNER 注入
+OWNER = os.environ.get("GITHUB_OWNER") or "<OWNER>"
 REPO = "MemoRemind"
 APK_WORKFLOW = "Build & Release Android APK"
 IMAGE_WORKFLOW = "Build and Push Docker Image"

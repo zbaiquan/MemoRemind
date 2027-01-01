@@ -128,10 +128,12 @@ jobs:
 
       - name: Build release APK
         env:
+          GITHUB_OWNER: ${{ github.repository_owner }}
           ASR_MODEL_BASE_URL: ${{ inputs.asr_model_base_url || vars.ASR_MODEL_BASE_URL }}
         run: |
-          # 下载源可覆盖：仓库变量 / 手动触发参数非空时注入，为空则用 AppConfig 默认值
-          DART_DEFINES=()
+          # 发布 owner 由 Actions 上下文动态注入，仓库内不写死账号名；
+          # ASR 下载源可由仓库变量 / 手动触发参数覆盖，为空时按 owner 自动派生。
+          DART_DEFINES=(--dart-define="GITHUB_OWNER=$GITHUB_OWNER")
           if [ -n "$ASR_MODEL_BASE_URL" ]; then
             DART_DEFINES+=(--dart-define="ASR_MODEL_BASE_URL=$ASR_MODEL_BASE_URL")
           fi
@@ -253,6 +255,7 @@ jobs:
         if: steps.check.outputs.exists == 'true'
         env:
           INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          GITHUB_OWNER: ${{ github.repository_owner }}
           ASR_MODEL_BASE_URL: ${{ inputs.asr_model_base_url || vars.ASR_MODEL_BASE_URL }}
         run: |
           if [ -n "$INPUT_VERSION_NAME" ]; then
@@ -263,8 +266,8 @@ jobs:
             VNAME="1.0.0"
           fi
           VCODE=$(( VERSION_CODE_BASE + ${{ github.run_number }} ))
-          # 下载源可覆盖：仓库变量 / 手动触发参数非空时注入，为空则用 BuildConfig 默认值
-          GRADLE_ARGS=()
+          # 发布 owner 由 Actions 上下文动态注入；下载源可覆盖，为空时按 owner 自动派生
+          GRADLE_ARGS=(-PgithubOwner="$GITHUB_OWNER")
           if [ -n "$ASR_MODEL_BASE_URL" ]; then
             GRADLE_ARGS+=(-PasrModelBaseUrl="$ASR_MODEL_BASE_URL")
           fi
@@ -350,10 +353,12 @@ jobs:
         continue-on-error: true
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ vars.GITEE_OWNER }}
         run: |
           [ -z "$GITEE_TOKEN" ] && echo "GITEE_TOKEN not set, skip" && exit 0
+          [ -z "$GITEE_OWNER" ] && echo "GITEE_OWNER not set, skip" && exit 0
           TAG=${GITHUB_REF_NAME}
-          OWNER=<OWNER>
+          OWNER="$GITEE_OWNER"
           REPO=memo-remind
           API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
           RESP=$(curl -s --connect-timeout 20 --max-time 60 -X POST "${API}/releases" \

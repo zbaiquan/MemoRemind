@@ -14,7 +14,8 @@
 - **API Key / Token / Secret**：LLM（豆包等）、飞书、GitHub/Gitee PAT、阿里云 ACR 等
 - **私钥与证书**：SSH 私钥、签名 keystore（.p12/.jks/.keystore）、key.properties
 - **真实 .env 文件**：只允许入库 `.env.example` 占位模板
-- **个人信息**：身份证号、手机号、邮箱（公开项目主页地址除外）、真实姓名（账号名除外）
+- **个人信息**：身份证号、手机号、邮箱、真实姓名、个人账号名与私有命名空间
+  （GitHub/Gitee 账号、ACR 命名空间等；Android `applicationId` 因覆盖升级兼容性例外保留）
 - **局域网与服务器细节**：内网 IP、公网动态 IPv6、SSH 端口/登录方式细节、
   服务器绝对路径、家庭网络拓扑
 
@@ -25,6 +26,7 @@
 | 密码 / Key | 环境变量引用（`${VAR}`），真值只存于服务器 `.env`（.gitignore）或 CI Secrets |
 | 连接串 | `redis://:${REDIS_PASSWORD}@redis:6379/1` 这类变量拼装，禁止内嵌口令 |
 | 文档中的服务器 | 写 `<服务器IP>`、`/code/MemoRemind` 这类占位或通用路径，禁止真实内网 IP |
+| 个人账号 / 命名空间 | 写 `<OWNER>`、`<ACR_NAMESPACE>` 等占位符；运行时由环境变量、构建参数或 CI Secrets 注入 |
 | 自动化脚本需要的敏感目标 | 读取环境变量或**已被 .gitignore 忽略的本地配置文件**（如 deploy.local.json），并在报错信息中引导用户补配置 |
 | 示例演示 | 用 `your_api_key_here`、`***`、`<LAN_IP>` 等脱敏占位符 |
 | 历史事件记录 | 复盘可以写"曾泄露某密码"，但**不得复述密码原文** |
