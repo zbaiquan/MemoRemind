@@ -26,6 +26,9 @@ key.properties
 # 部署目标本地配置（含局域网 IP、服务器路径等敏感信息，禁止提交）
 .trae/skills/deploy-test-server/scripts/deploy.local.json
 
+# 服务器只读副本重建时的改名备份目录（含旧 .git 历史与 .env 真值，仅留在服务器，禁止入库）
+MemoRemind.bak.*/
+
 # 日志
 logs/
 *.log

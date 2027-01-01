@@ -147,3 +147,21 @@ docker compose -f docker/docker-compose.ci.yml up -d
 # 停止
 docker compose -f docker/docker-compose.ci.yml down
 ```
+
+## 服务器只读副本重建与回滚备份
+
+2027-01-01 历史脱敏完成后，部署机上的 `server/main` 仍是含脱敏前敏感历史的平行历史（68 个独有提交，与 gitee/main 无共同祖先），与「服务器是 gitee/main 的只读副本」的定位不符。因服务器未配置 gitee 凭据、无法自行 clone，采用等价流程重建：旧仓库整体改名备份 → 建空仓库 → 本机 `git push --force server main` 对齐清洗版 → 恢复不入库的 `.env` 真值 → 按 deploy skill 重启容器并做健康检查。
+
+重建时发现清洗版 compose 使用 `${ALIYUN_ACR_NAMESPACE}` 插值，而 `backend-python/docker/.env` 缺该键，已从旧 compose 提取真值补入（值不出服务器、不打印、不入库）；其余真值原样恢复。容器重启后 `/health` 返回 200。
+
+**回滚备份目录：`/code/MemoRemind.bak.20270101_133530`（保留，不要删除）**
+
+| 项 | 说明 |
+| --- | --- |
+| 位置 | 部署机通用部署目录下，与 `/code/MemoRemind` 同级，改名保留而非删除 |
+| 内容 | 旧 `.git`（68 个提交）、`backend-python/.env`、`backend-python/docker/.env`、`.venv` |
+| 用途 | 后悔药：需回退到重写前历史或恢复旧 `.env` 真值时使用 |
+| 风险 | 目录内 `.git` 仍含脱敏前的账号名、ACR 命名空间、内网 IP、旧镜像仓名等文本；位于内网、不对外公开 |
+| 约定 | **服务器侧保留不删**；不得拷贝进仓库工作区、不得入库；对应 `.gitignore` 规则 `MemoRemind.bak.*/` |
+
+清理条件：确认不再需要回滚后，由人工在服务器侧删除；删除前先确认新副本运行稳定、`.env` 真值已另行备份。
